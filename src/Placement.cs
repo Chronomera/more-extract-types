@@ -1,0 +1,326 @@
+using HarmonyLib;
+using Photon.Pun;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using Object = UnityEngine.Object;
+
+namespace MoreExtractTypes;
+
+internal static class Placement
+{
+    private static readonly System.Reflection.FieldInfo SpawnTarget = AccessTools.Field(typeof(LevelGenerator), "ModulesSpawnedTarget");
+    private static readonly System.Reflection.FieldInfo GridField = AccessTools.Field(typeof(LevelGenerator), "LevelGrid");
+    private static readonly Type TileType = AccessTools.Inner(typeof(LevelGenerator), "Tile");
+    private static readonly System.Reflection.FieldInfo Active = AccessTools.Field(TileType, "active");
+    private static readonly System.Reflection.FieldInfo Kind = AccessTools.Field(TileType, "type");
+    private static readonly System.Reflection.FieldInfo TileModule = AccessTools.Field(TileType, "module");
+    private static readonly System.Reflection.FieldInfo GridX = AccessTools.Field(typeof(Module), "GridX");
+    private static readonly System.Reflection.FieldInfo GridY = AccessTools.Field(typeof(Module), "GridY");
+    private static readonly System.Reflection.FieldInfo PropConnected = AccessTools.Field(typeof(ModulePropSwitch), "Connected");
+    private static readonly System.Reflection.FieldInfo[] ModuleConnections =
+        new[] { "ConnectingTop", "ConnectingRight", "ConnectingBottom", "ConnectingLeft" }
+        .Select(name => AccessTools.Field(typeof(Module), name)).ToArray();
+
+    internal static void BeforeConnections(LevelGenerator __instance)
+    {
+        try
+        {
+            if (InspectionMode.Begin(__instance))
+            {
+                if (__instance.Level.ConnectObject != null)
+                    TryPlace(__instance, InspectionMode.Look(__instance.Level), inspection: true);
+                return;
+            }
+
+            if (!Plugin.Settings.AllowsBonus || (SemiFunc.IsMultiplayer() && !RivalsLiftNetwork.CanPlace) ||
+                !__instance.Level || !SemiFunc.RunIsLevel(__instance.Level) ||
+                !TileLook.TrySelect(__instance.Level, Plugin.GlobalDefault.Value, out var look) ||
+                __instance.LevelParent.GetComponentInChildren<LiftRoom>(true) ||
+                __instance.Level.ConnectObject == null)
+                return;
+            TryPlace(__instance, look, inspection: false);
+        }
+        catch (Exception error)
+        {
+            Plugin.Log.LogError($"Bonus tile skipped: {error}");
+        }
+    }
+
+    private static void TryPlace(LevelGenerator generator, TileLook look, bool inspection)
+    {
+        if (GridField.GetValue(generator) is not object[,] tiles)
+            return;
+        var width = LevelGenerator.TileSize * LevelGenerator.ModuleWidth;
+        if (Mathf.Abs(width - LiftRoom.RoomWidth) > 0.01f)
+            return;
+
+        var candidates = new List<Slot>();
+        var layoutHash = 17;
+        for (var x = 0; x < tiles.GetLength(0); x++)
+        for (var y = 0; y < tiles.GetLength(1); y++)
+        {
+            var tile = tiles[x, y];
+            if (Occupied(tile))
+            {
+                layoutHash = unchecked(layoutHash * 31 + x * 127 + y);
+                continue;
+            }
+
+            var neighbor = LiftRules.OnlyNeighbor(x, y, tiles, Occupied);
+            if (tile is null || neighbor < 0)
+                continue;
+            var (dx, dy) = LiftRules.Directions[neighbor];
+            var neighborTile = tiles[x + dx, y + dy];
+            if (Kind.GetValue(neighborTile) is not Module.Type.Normal || TileModule.GetValue(neighborTile) is not Module parent || !parent ||
+                parent.type != Module.Type.Normal || parent.GetComponent<StartRoom>())
+                continue;
+
+            var center = new Vector3((x - generator.LevelWidth / 2) * width, 0f, (y + 0.5f) * width);
+            candidates.Add(new Slot(tile, x, y, parent, neighbor, center, new Vector3(-dx, 0f, -dy)));
+        }
+
+        // Choosing the bonus room does not draw from Unity's RNG for stock generation.
+        var random = new System.Random(layoutHash);
+        if (inspection)
+        {
+            foreach (var kind in InspectionMode.Kinds)
+            {
+                if (!InspectionMode.Needs(kind))
+                    continue;
+                while (candidates.Count > 0)
+                {
+                    var index = random.Next(candidates.Count);
+                    var slot = candidates[index];
+                    candidates.RemoveAt(index);
+                    if (LiftRules.OnlyNeighbor(slot.X, slot.Y, tiles, Occupied) == slot.Neighbor &&
+                        Install(generator, slot, look, random, kind, inspection: true))
+                        break;
+                }
+            }
+            return;
+        }
+        var networked = SemiFunc.IsMultiplayer();
+        if (random.Next(100) >= Plugin.Appearance.Value)
+            return;
+
+        var selected = Plugin.Settings.Choose(Plugin.Selection, bonus: true, MissionClock.Level, random,
+            kind => !networked || kind == ExtractionKind.Weighted || kind == ExtractionKind.Expiring && RivalsLiftNetwork.CanPlaceTram);
+        if (selected == ExtractionKind.StandardQuota)
+            return;
+
+        Plugin.Log.LogDebug($"Placement: {candidates.Count} candidates on {tiles.GetLength(0)}x{tiles.GetLength(1)} grid.");
+        var installed = false;
+        try
+        {
+            while (candidates.Count > 0)
+            {
+                var index = random.Next(candidates.Count);
+                var slot = candidates[index];
+                candidates.RemoveAt(index);
+                if (!Install(generator, slot, look, random, selected, inspection: false))
+                    continue;
+                installed = true;
+                return;
+            }
+            Plugin.Log.LogInfo($"No clear bonus room slot for {look.Name}.");
+        }
+        finally
+        {
+            if (!installed)
+                Plugin.Selection.Cancel(selected);
+        }
+    }
+
+    private static bool Occupied(object? tile) => tile is not null && Active.GetValue(tile) is true;
+
+    private static bool Install(LevelGenerator generator, Slot slot, TileLook look, System.Random random,
+        ExtractionKind kind, bool inspection)
+    {
+        var rotation = Quaternion.LookRotation(slot.Inward);
+        var entry = slot.Center - slot.Inward * (LiftRoom.RoomWidth * 0.5f);
+        var parentSide = (slot.Neighbor + 2) % 4;
+        var switches = EntranceSwitches(slot.Parent, parentSide);
+        var networked = SemiFunc.IsMultiplayer();
+        var oldKind = Kind.GetValue(slot.Tile);
+        GameObject? room = null;
+        var installed = false;
+
+        try
+        {
+            foreach (var state in switches)
+                state.Apply(open: true);
+            Physics.SyncTransforms();
+
+            var intrusions = Physics.OverlapBox(slot.Center + Vector3.up * 5.72f, new Vector3(7.18f, 5.62f, 7.18f),
+                rotation, Physics.AllLayers, QueryTriggerInteraction.Ignore);
+            if (intrusions.Length > 0 || !Walkable(entry, slot.Inward, rotation))
+            {
+                Plugin.Log.LogDebug($"Slot ({slot.X},{slot.Y}) {slot.Parent.name}: {(intrusions.Length > 0 ? string.Join(", ", intrusions.Take(4).Select(c => c.name + " " + c.bounds)) : "approach rejected")}");
+                return false;
+            }
+
+            if (networked)
+            {
+                var requirement = kind == ExtractionKind.Expiring ? Plugin.Settings.Expiring.Deadline(MissionClock.Level, random)
+                    : Mathf.Clamp(Plugin.Settings.MakePlan(ExtractionKind.Weighted, MissionClock.Level, 4_000f).Target, 1f, 100f);
+                room = RivalsLiftNetwork.Spawn(look, kind, slot.Center, rotation, requirement,
+                    slot.Parent.transform.position, parentSide, slot.X, slot.Y);
+            }
+            else
+            {
+                room = CreateSoloRoom(generator.LevelParent.transform, look, slot.Center, rotation, kind,
+                    random, inspection, connectToMap: true);
+            }
+            if (!room)
+                return false;
+            room.GetComponent<LiftRoom>().MatchConnection(slot.Parent.transform);
+            var module = room.GetComponent<Module>();
+            SetGridPosition(module, slot.X, slot.Y);
+            if (!networked)
+                room.SetActive(true);
+            module.ModuleConnectionSet(slot.Neighbor == 0, slot.Neighbor == 2, slot.Neighbor == 1, slot.Neighbor == 3, false);
+            Kind.SetValue(slot.Tile, Module.Type.DeadEnd);
+            TileModule.SetValue(slot.Tile, module);
+            ModuleConnections[parentSide].SetValue(slot.Parent, true);
+            Active.SetValue(slot.Tile, true);
+            if (networked)
+                SpawnTarget.SetValue(generator, (int)SpawnTarget.GetValue(generator)! + 1);
+            installed = true;
+            if (inspection)
+                InspectionMode.Record(kind, room, nativeDoorway: true);
+
+            Plugin.Log.LogInfo($"{look.Name} reserved at ({slot.X}, {slot.Y}) via a native connection.");
+            if (inspection || Plugin.Settings.Debug)
+                Plugin.Log.LogInfo($"Assigned {kind} at ({slot.X}, {slot.Y}), connected to {slot.Parent.name} on side {parentSide}.");
+            return true;
+        }
+        finally
+        {
+            if (!installed)
+            {
+                if (room)
+                {
+                    if (networked && room.GetComponent<PhotonView>().ViewID > 0)
+                        PhotonNetwork.Destroy(room);
+                    else
+                    {
+                        room.SetActive(false);
+                        Object.Destroy(room);
+                    }
+                }
+                Active.SetValue(slot.Tile, false);
+                Kind.SetValue(slot.Tile, oldKind);
+                TileModule.SetValue(slot.Tile, null);
+                foreach (var state in switches)
+                    state.Apply(open: false);
+            }
+        }
+    }
+
+    internal static GameObject CreateNetworkRoom(LevelGenerator generator, TileLook look, Vector3 center,
+        Quaternion rotation, bool tram) => CreateRoom(generator.LevelParent.transform, look, center, rotation,
+            tram ? Plugin.Settings.MakePlan(ExtractionKind.Expiring, MissionClock.Level, 4_000f) with { Deadline = float.PositiveInfinity }
+                : ExtractionPlan.Weighted(Plugin.Threshold.Value), 4_000f, networked: true, connectToMap: true);
+
+    internal static GameObject CreateSoloRoom(Transform parent, TileLook look, Vector3 center, Quaternion rotation,
+        ExtractionKind kind, System.Random random, bool inspection, bool connectToMap)
+    {
+        if (kind == ExtractionKind.StandardQuota)
+            throw new ArgumentOutOfRangeException(nameof(kind), "Standard Quota uses the native mandatory extractor.");
+        var level = MissionClock.Level;
+        var baseValue = Math.Min(8_000f, 3_000f + 500f * (level - 1));
+        var plan = Plugin.Settings.MakePlan(kind, level, baseValue);
+        if (kind == ExtractionKind.Expiring)
+            plan = plan with { Deadline = inspection ? float.PositiveInfinity : Plugin.Settings.Expiring.Deadline(level, random) };
+        return CreateRoom(parent, look, center, rotation, plan, baseValue, networked: false, connectToMap);
+    }
+
+    private static GameObject CreateRoom(Transform parent, TileLook look, Vector3 center,
+        Quaternion rotation, ExtractionPlan plan, float baseValue, bool networked, bool connectToMap)
+    {
+        var room = new GameObject($"More Extract Types - {look.Name}");
+        room.SetActive(false);
+        try
+        {
+            room.transform.SetParent(parent, false);
+            room.transform.SetPositionAndRotation(center, rotation);
+            if (connectToMap)
+            {
+                room.AddComponent<PhotonView>().ObservedComponents = new List<Component>();
+                room.AddComponent<Module>().type = Module.Type.DeadEnd;
+            }
+            var settings = Plugin.Settings;
+            var manual = plan.Kind != ExtractionKind.Weighted && (plan.Kind != ExtractionKind.Expiring || !networked && settings.Expiring.Manual);
+            var design = LiftRoom.Build(room, look, plan.Kind, settings.Balanced, manual, connectToMap, networked);
+            room.AddComponent<CargoLift>().Configure(design, plan, baseValue, manual);
+            if (networked)
+                room.AddComponent<RivalsLiftNetwork>();
+            return room;
+        }
+        catch
+        {
+            Object.Destroy(room);
+            throw;
+        }
+    }
+
+    internal static void SetGridPosition(Module module, int column, int row)
+    {
+        GridX.SetValue(module, column);
+        GridY.SetValue(module, row);
+    }
+
+    internal static Module? OpenRemoteEntrance(Scene scene, Vector3 parentPosition, int side)
+    {
+        var parent = Object.FindObjectsByType<Module>(FindObjectsSortMode.None).FirstOrDefault(module =>
+            module.gameObject.scene == scene && (module.transform.position - parentPosition).sqrMagnitude < 0.02f);
+        if (!parent)
+            return null;
+        foreach (var state in EntranceSwitches(parent, side))
+            state.Apply(open: true);
+        ModuleConnections[side].SetValue(parent, true);
+        return parent;
+    }
+
+    private static PropState[] EntranceSwitches(Module parent, int side) =>
+        parent.GetComponentsInChildren<ModulePropSwitch>()
+            .Where(prop => (int)prop.ConnectionSide == side && prop.ConnectedParent && prop.NotConnectedParent)
+            .Select(prop => new PropState(prop, prop.ConnectedParent.activeSelf, prop.NotConnectedParent.activeSelf,
+                PropConnected.GetValue(prop) is true)).ToArray();
+
+    private static bool Walkable(Vector3 entry, Vector3 inward, Quaternion rotation)
+    {
+        var approach = entry - inward * 1.15f;
+        var overlaps = Physics.OverlapBox(approach + Vector3.up * 0.98f, new Vector3(1.05f, 0.86f, 1.17f), rotation,
+            Physics.AllLayers, QueryTriggerInteraction.Ignore);
+        if (overlaps.Length > 0)
+        {
+            Plugin.Log.LogDebug($"Approach obstacle at {approach}: {string.Join(" | ", overlaps.Take(3).Select(c => c.name + " " + c.bounds + " " + LayerMask.LayerToName(c.gameObject.layer)))}");
+            return false;
+        }
+        var right = rotation * Vector3.right;
+        foreach (var offset in new[] { -0.8f, 0f, 0.8f })
+        {
+            var point = approach + right * offset + Vector3.up * 0.45f;
+            if (!Physics.Raycast(point, Vector3.down, out var floor, 0.67f, Physics.AllLayers,
+                    QueryTriggerInteraction.Ignore) || floor.normal.y < 0.7f)
+            {
+                Plugin.Log.LogDebug($"Missing approach floor at {point}: {string.Join(" | ", Physics.RaycastAll(point + Vector3.up * 2f, Vector3.down, 6f, Physics.AllLayers, QueryTriggerInteraction.Ignore).Take(3).Select(c => c.collider.name + " " + c.point + " " + c.normal))}");
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private readonly record struct Slot(object Tile, int X, int Y, Module Parent, int Neighbor, Vector3 Center, Vector3 Inward);
+
+    private readonly record struct PropState(ModulePropSwitch Prop, bool Open, bool Closed, bool Connected)
+    {
+        internal void Apply(bool open)
+        {
+            Prop.NotConnectedParent.SetActive(!open && Closed);
+            Prop.ConnectedParent.SetActive(open || Open);
+            PropConnected.SetValue(Prop, open || Connected);
+        }
+    }
+}

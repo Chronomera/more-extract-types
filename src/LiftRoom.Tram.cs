@@ -1,0 +1,162 @@
+using TMPro;
+using UnityEngine;
+
+namespace MoreExtractTypes;
+
+internal sealed partial class LiftRoom
+{
+    private readonly List<TramCar> tramCars = new();
+    private Transform? tramRoot;
+    private BaggagePassengerEjection? passengers;
+    private bool tramDeparting;
+    private const float TrackTravel = 15.8f;
+    // Leave room for the ends of two neighboring sliding doors when both carriages are open.
+    private const float CarSpacing = 4.24f;
+    private const int CarCount = 3;
+    private const float TramDeckHeight = 0.065f;
+    internal const int SoloCarriage = 1;
+
+    internal int TramCarCount => tramCars.Count;
+    internal Transform TramFrame(int index) => tramCars[index].Frame;
+
+    private void BuildBaggageTram(bool shared, Material trim, Material dark, Material lens)
+    {
+        var enamel = Material(new Color32(36, 98, 105, 255));
+        var brass = Material(new Color32(179, 138, 62, 255));
+        var floor = Material(new Color32(64, 54, 46, 255));
+        var red = Material(new Color32(172, 57, 42, 255), true);
+        tramRoot = Node(machinery, "Baggage tram", new(0, 0, DeckZ));
+        var width = LoadSize.x + 0.28f;
+        const float front = -1.67f;
+        const float back = 1.67f;
+        for (var i = 0; i < CarCount; i++)
+        {
+            var x = (i - SoloCarriage) * CarSpacing;
+            var active = !shared && i == SoloCarriage;
+            var frame = Node(tramRoot, $"Baggage carriage {i + 1}", new(x, 0f, 0f));
+            // The carriage has its own raised floor. Sharing y=0 with the room floor makes both surfaces flicker.
+            const float endThickness = 0.16f;
+            var interiorWidth = width - 2f * endThickness;
+            Box(frame, "Carriage deck", new(0, TramDeckHeight - 0.04f, 0), new(interiorWidth, 0.08f, 3.45f), floor);
+            Box(frame, "Curved roof center", new(0, 2.98f, 0), new(width + 0.06f, 0.21f, 3.36f), enamel);
+            Box(frame, "Roof fascia", new(0, 2.72f, front), new(width - 0.04f, 0.42f, 0.21f), enamel);
+            Box(frame, "Carriage back", new(0, 1.485f, back), new(interiorWidth, 2.84f, 0.18f), enamel);
+            Box(frame, "Loading sill", new(0, 0.0375f, front - 0.09f), new(interiorWidth - 0.04f, 0.075f, 0.24f), brass);
+            Box(frame, "Numberplate mount", new(0, 2.48f, front - 0.12f), new(width - 0.36f, 0.30f, 0.10f), dark, false);
+            var ownership = Text(frame, "Carriage ownership", new(0, 2.48f, front - 0.18f), new(width - 0.40f, 0.28f), 2.35f);
+            ownership.color = active ? new Color(0.94f, 0.77f, 0.46f) : Color.gray;
+            ownership.text = active ? "" : "CLOSED";
+            if (i < CarCount - 1)
+                Box(frame, "Tram coupler", new(CarSpacing * 0.5f, 0.18f, 0), new(CarSpacing - width + 0.18f, 0.22f, 0.38f), dark, false);
+            var doors = new Transform[2];
+            foreach (var side in new[] { -1, 1 })
+            {
+                Box(frame, "Carriage end wall", new(side * (width / 2f - endThickness * 0.5f), 1.46f, 0), new(endThickness, 2.95f, 3.45f), enamel);
+                var jamb = side * (width / 2f - 0.46f);
+                Box(frame, "Baggage door jamb", new(jamb, 1.415f, front), new(0.64f, 2.89f, 0.18f), enamel);
+                Box(frame, "Carriage brass stripe", new(jamb, 0.78f, front - 0.10f), new(0.60f, 0.10f, 0.035f), brass, false);
+                var leaf = Node(frame, "Sliding baggage door", new(side * (width / 2f - 0.32f), 1.26f, front + 0.08f));
+                Box(leaf, "Door panel", Vector3.zero, new((width - 1.55f) / 2f, 2.52f, 0.13f), enamel);
+                Box(leaf, "Door handle", new(-side * 0.25f, 0.04f, -0.09f), new(0.09f, 0.36f, 0.09f), brass, false);
+                Box(leaf, "Door accent", new(0, -0.48f, -0.071f), new((width - 1.55f) / 2f, 0.10f, 0.028f), brass, false);
+                doors[side > 0 ? 1 : 0] = leaf;
+                Box(frame, "Marker light", new(side * (width / 2f - 0.23f), 2.51f, front - 0.12f), new(0.19f, 0.17f, 0.08f), side > 0 ? red : lens, false);
+            }
+            Lamp(new(0, 2.45f, 0.23f), new Color(1f, 0.81f, 0.58f), 5.2f, frame).intensity = 1.8f;
+            var safety = SafeLoadArea(frame, new Vector3(interiorWidth, LoadSize.y, LoadSize.z), TramDeckHeight);
+            safety.enabled = active;
+            tramCars.Add(new TramCar(frame, doors, ownership, safety, width) { Active = active });
+        }
+
+        // Rail corridors are shallow, capped alcoves. The room walls and returns keep them inaccessible.
+        foreach (var side in new[] { -1, 1 })
+        {
+            var end = side * 7.12f;
+            Box(transform, "Rail tunnel darkness", new(end, 1.48f, DeckZ), new(0.09f, 3.08f, 3.72f), dark);
+            Box(transform, "Rail tunnel head beam", new(side * 6.78f, 3.23f, DeckZ), new(0.93f, 0.42f, 4.20f), trim);
+            foreach (var wall in new[] { -1, 1 })
+                Box(transform, "Rail tunnel return", new(side * 6.78f, 1.61f, DeckZ + wall * 1.97f), new(0.98f, 3.23f, 0.28f), trim);
+        }
+        foreach (var side in new[] { -1, 1 })
+            Box(transform, "Flush tram rail", new(0, 0.012f, DeckZ + side * 0.82f), new(14.28f, 0.024f, 0.082f), brass, false);
+        Box(transform, "Stay behind line", new(0, 0.008f, DeckZ - 2.04f), new(12.95f, 0.016f, 0.10f), brass, false);
+        passengers = gameObject.AddComponent<BaggagePassengerEjection>();
+        MoveTram(0f);
+    }
+
+    internal void LabelTram(int[] actors)
+    {
+        for (var i = 0; i < tramCars.Count; i++)
+        {
+            var side = i < actors.Length ? RivalsBridge.CrewSide(actors[i]) : 0;
+            var car = tramCars[i];
+            car.Active = i < actors.Length && actors[i] > 0;
+            car.Safety.enabled = car.Active && !car.InTransit;
+            car.Sign.text = side switch { 1 => "ALLIED EXTRACTION", 2 => "RIVAL EXTRACTION", _ => "CLOSED" };
+            car.Sign.color = side switch { 1 => new Color(0.56f, 0.96f, 0.71f), 2 => new Color(1f, 0.49f, 0.33f), _ => Color.gray };
+        }
+        MoveTram(0f);
+    }
+
+    internal Vector3 CargoOffset(float distance) => tramRoot ? transform.right * TramDistance(distance) : transform.up * LocalLiftHeight(distance);
+
+    private static float TramDistance(float elapsed) => TrackTravel * Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0.80f, Travel, elapsed));
+
+    internal void OpenBoardingDoors(float seconds) => SetTramDoors(1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(seconds / 0.9f)));
+
+    private void MoveTram(float elapsed)
+    {
+        if (!tramRoot)
+            return;
+        if (elapsed > 0f && !tramDeparting && passengers)
+        {
+            tramDeparting = true;
+            passengers!.Begin(tramCars.Where(car => car.Active).Select(car => car.Frame.position).ToArray(), LoadSize);
+        }
+        var move = TramDistance(elapsed);
+        tramRoot!.localPosition = new Vector3(move, 0, DeckZ);
+        if (elapsed > 0f)
+            SetTramDoors(Mathf.Clamp01(elapsed / 0.70f));
+        else if (LevelGenerator.Instance && LevelGenerator.Instance.Generated)
+            OpenBoardingDoors(MissionClock.Elapsed);
+        else
+            SetTramDoors(0f);
+        foreach (var car in tramCars)
+        {
+            if (elapsed > 0f)
+            {
+                if (!car.InTransit)
+                {
+                    foreach (var collider in car.Frame.GetComponentsInChildren<Collider>())
+                        collider.enabled = false;
+                    car.InTransit = true;
+                }
+                if (car.Frame.localPosition.x + move - car.Width * 0.5f > 7.12f)
+                    car.Frame.gameObject.SetActive(false);
+            }
+        }
+    }
+
+    private void SetTramDoors(float closed)
+    {
+        foreach (var car in tramCars)
+        for (var i = 0; i < car.Doors.Length; i++)
+        {
+            var door = car.Doors[i];
+            var side = i == 0 ? -1 : 1;
+            door.localPosition = new Vector3(side * Mathf.Lerp(car.Width / 2f - 0.32f, (car.Width - 1.55f) / 4f, car.Active ? closed : 1f),
+                door.localPosition.y, door.localPosition.z);
+        }
+    }
+
+    private sealed class TramCar(Transform frame, Transform[] doors, TextMeshPro sign, BoxCollider safety, float width)
+    {
+        internal Transform Frame { get; } = frame;
+        internal Transform[] Doors { get; } = doors;
+        internal TextMeshPro Sign { get; } = sign;
+        internal BoxCollider Safety { get; } = safety;
+        internal float Width { get; } = width;
+        internal bool Active { get; set; }
+        internal bool InTransit { get; set; }
+    }
+}
