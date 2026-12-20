@@ -55,7 +55,7 @@ Version 0.2.2 removes the optional quota room, adds textured room-side surrounds
 
 Version 0.2.1 adds a one-shot F6 inspection mode for the next solo mission. It suppresses enemy spawning, places all nine room variants, and provides keyboard travel, an inspection light and a measured doorway report. The original screenshot identified a Swiftbroom doorway for inspection. The checks distinguish collision and navigation issues from visual seams, which can be inspected in the lit rooms.
 
-More Extract Types 0.2.0 uses the shipped Weighted Extract 0.1.0 source. The source archive had no Git history to import. This workspace copy lives in a standalone companion project. The previous ZIP and the existing plugin GUID and configuration keys provide the baseline for upgrades.
+More Extract Types began as a cargo-elevator prototype. The public project keeps its plugin GUID and configuration file so settings carry between releases.
 
 | Phases | Status |
 | --- | --- |

@@ -7,28 +7,33 @@ Optional rooms use the map's wall, floor and ceiling materials, with regional ar
 | Extraction | Requirement |
 | --- | --- |
 | Standard Quota | The game's mandatory dollar-target extractor, with its original controls. |
-| Weighted | Chain Freight starts automatically when the settled load reaches the mass target. |
-| Quantity | The Pneumatic Lift requires a minimum number of distinct valuables. |
-| Value Precision | The Sight Glass shows the combined current value against two limit collars. |
-| Weight Precision | The Freight Cage requires the combined base mass to fit within its displayed range. |
-| Gilded | Reach the Bullion Iris's dollar target with valuables that meet the condition requirement. Remove any rejected cargo before activation. |
-| Conveyor Chutes | Find all four drawers on stands on the loading side. Put up to two very small valuables in each drawer, then push it into an open slot with the grab beam. Grab a seated drawer again or pull outward with the beam that seated it. The button between the middle slots starts extraction when all four drawers are docked. |
-| Balanced | The Suspended Cradle hangs just below the loading walkway over a wide pit and tilts under cargo and semibots. Meet the dollar requirement and activate to lower the cradle. Falls into the pit use the game's usual lethal pit rules for semibots and loose items. |
-| Expiring | Load the Baggage Tram before its countdown runs out. In solo, use the open center carriage. All three carriages depart automatically, even if empty. A semibot aboard dies and its recoverable head is ejected onto the loading apron. |
+| Weighted | Starts automatically when the settled load reaches the mass target. |
+| Quantity | Requires a minimum number of distinct valuables. |
+| Value Precision | The combined current value must be within the displayed range. |
+| Weight Precision | The combined base mass must be within the displayed range. |
+| Gilded | Reach the dollar target with valuables that meet the condition requirement. Remove any rejected cargo before activation. |
+| Conveyor Chutes | Opening the door, or entering a doorless room, assigns pairs from the small valuables still on the map. Match the two items pictured beneath a slot, dock the loaded drawer, and press that slot's **Send** button. Each drawer processes and pays separately. |
+| Balanced | Meet the dollar requirement, then grab the wheel and turn it clockwise to raise the tilting platform into the open shaft. Heavier loads resist turning and grab strength helps. Use the spiral ramp to recover from the pit. Valuables take normal impact damage when they fall. |
+| Expiring | Load valuables before the countdown ends. In solo, use the open center carriage. All three carriages depart automatically, even if empty. A semibot aboard dies and its recoverable head is ejected onto the loading apron. |
 
-For manually operated bonus points, aim at the green control and press your bound **Interact** input. Weighted launches after its load settles. Expiring launches at its deadline by default. Bonus payout uses current dollar value and stock whole-thousand credit. Bonus settlement leaves the mandatory point count and quota intact.
+For bonus points with a green control, aim at it and use your bound **Interact** input. Weighted launches after its load settles, and Expiring leaves at its deadline by default. Bonus payouts use the cargo's current dollar value, the extraction's reward multiplier, and stock whole-thousand credit. Bonus settlement leaves the mandatory point count and quota intact.
+
+Numeric requirements vary per extractor and progress with the map quota and run level. Precision can anchor to feasible shipments from the generated loot. Type and difficulty affect payout. Conveyor Chutes starts at a 5× reward before difficulty and config adjustments. Weighted and Standard Quota start at 1×.
 
 Custom loading surfaces use the stock extraction protection for dropped valuables. On the tram it applies inside active carriages, and on the conveyor it applies inside the drawers.
 
 In **StandardOnly** and **All** mode, solo mandatory points can use the Quantity, Precision and Gilded rules on their native machinery when a feasible load exists. Activate the stock button and meet both the variant requirement and the point's monetary share. Layout restrictions, event levels and runs with insufficient eligible loot fall back to the stock quota.
 
-Mandatory extractors keep the game's cash-bag tax returns for surplus. Optional bonus rooms pay their full eligible cargo directly into the run balance. Precision extracts require a load within the displayed range.
+Mandatory extractors keep the game's cash-bag tax returns for surplus. Custom mandatory payouts scale the currency and haul awards when the game posts them. Optional bonus rooms credit eligible cargo directly into the run balance.
 
-## Install or upgrade
+## Installation
 
 1. Install BepInExPack 5.4.2305 on the Windows Mono build of R.E.P.O. v0.5.4.
-2. Replace the old Weighted Extract plugin with this package. Keep `BepInEx/config/com.manaengine.weightedextract.cfg`. The plugin GUID and existing `[Lift] RequiredMass`, `[Placement] ChancePercent`, and `[Placement] GlobalDefault` keys carry over directly.
-3. Import the ZIP as a local mod in Thunderstore Mod Manager or r2modman. For manual installation, merge the archive's `BepInEx` folder into the modded installation.
+2. Install More Extract Types from the R.E.P.O. community in Thunderstore Mod Manager or r2modman. For manual installation, merge the archive's `BepInEx` folder into the modded installation.
+
+## Support
+
+Report bugs and request features on [GitHub Issues](https://github.com/Chronomera/more-extract-types/issues).
 
 ## Settings
 
@@ -37,16 +42,17 @@ The game generates its settings in `BepInEx/config/com.manaengine.weightedextrac
 - `[Distribution] ExtractionReplacementMode` defaults to `BonusOnly`. Use `All` for both categories, `StandardOnly` for mandatory points, or `Disabled` for stock only. Set `EnableMod = false` to disable the expansion.
 - `CustomExtractionChance` controls whether each eligible point enters the draw. `AllowStandardQuota` includes the original quota type in draws for mandatory points. Set `PreserveMinimumStandardExtractions`, `MaximumCustomExtractions`, and `AllowDuplicateTypes` to constrain assignments.
 - Each custom type has its own section and supports `Enabled`, `SpawnWeight`, per-category permissions, a one-based level range, an instance cap and multipliers. Zero spawn weight removes the type from the draw. `-1` means unlimited for maximum level and instance caps. An empty pool skips the optional room or keeps the ordinary mandatory point.
+- `[Requirements]` sets `TargetVarianceFraction`, `MassGrowthPerLevel`, `BonusQuotaShare` and `DifficultyPayoutBonus`. Each type's `PayoutMultiplier` scales its built-in reward. The default `1` uses the built-in reward and difficulty, while `0` disables direct payout for that type.
 - `[Placement] ChancePercent` remains the chance of looking for a bonus room. Leave `GlobalDefault = None` for map-specific rooms or choose `Station`, `Museum`, or `Academy` for eligible unassigned maps.
 - `[Expiring]` sets departure bounds in seconds, scaling, warning lead, optional solo early activation and the remote countdown. The countdown begins when level generation finishes. The tram carries loose valuables fully inside the carriage.
 
 | Section | Type-specific settings |
 | --- | --- |
-| `Lift` | `RequiredMass` uses base mass units. The original default is 16. |
+| `Lift` | `RequiredMass` is the starting mass before level progression and variation. The default is 16. |
 | `Quantity` | `MinimumQuantity`, `MaximumQuantity` and `QuantityScalingMultiplier` set the count range and additional items per level. |
 | `ValuePrecision`, `WeightPrecision` | `TargetRequirementMultiplier`, `MinimumTolerance`, `PercentageTolerance`, `MaximumTolerance` and `AllowExactPrecision` are separate for each type. Fixed bounds use dollars or mass units. |
 | `Gilded` | `MinimumConditionPercentage` is the required ratio of current to original item value. `RequiredValueMultiplier` adjusts the dollar target. |
-| `ConveyorChutes` | Enable or weight the Switchback in the bonus room draw. The four seated drawers are its activation requirement. |
+| `ConveyorChutes` | Configure eligibility, spawn weight, and the per-drawer reward. Slots without an available pair stay closed. |
 | `Balanced` | `MaximumTiltAngle`, `TiltSensitivity`, `TiltResponseSpeed`, `TiltDamping` and `RequiredValueMultiplier` tune the cradle. `IncludeNonValuableWeight` lets equipment and movable props affect tilt. Semibots always contribute. |
 | `Expiring` | `MinimumDepartureTime`, `MaximumDepartureTime`, `DepartureTimeScaling`, `WarningTime`, `AllowManualActivation` and `ShowRemoteCountdown` control the deadline and its presentation. |
 
@@ -63,6 +69,10 @@ Press **F6** at the menu or during a mission to arm the next solo mission. Press
 
 ## Multiplayer
 
-The optional Rivals bridge supports Chain Freight and adds Baggage Tram when every player has the updated bridge. Chain Freight pays the activating crew. The tram has three adjacent carriages, with one open carriage per assigned crew and clear **Allied extraction** and **Rival extraction** labels. All carriages depart at the same deadline. Each crew receives the value of the cargo in its own carriage. Other variants and mandatory-point replacements are available in solo. Ordinary co-op uses the stock extractors.
+Rivals can draw optional types supported by every player in the session. The first crew to activate a shared extract owns its payout. For Weighted that is the crew whose delivery reaches its mass target. For Balanced it is the crew that starts the lift by cranking. The crew that sends the first Conveyor Chutes drawer owns the remaining slots and their payouts.
+
+Conveyor Chutes and scaled shared payouts require Rivals 0.1.43 or later on every client. Existing bridge builds use stock shared credit on the optional types they support. Solo uses the type and difficulty multipliers directly. [Rivals on Thunderstore](https://thunderstore.io/c/repo/p/Mana_Engine/Rivals/)
+
+Expiring assigns one carriage to each participating crew, marked **Allied extraction** or **Rival extraction**. The three carriages depart at the same deadline and each crew is paid for the cargo in its own carriage. Older compatible builds can join with Weighted and, when every player has carriage support, Expiring. Mandatory-point replacements are available in solo. Ordinary co-op uses the stock extractors.
 
 This package targets one inspected game assembly. On other game builds the plugin logs that it is disabled. To troubleshoot a missing room, check replacement mode, map assignment, the placement chance and `BepInEx/LogOutput.log`. Enable `EnableDebugLogging` to see bonus assignment details.

@@ -12,6 +12,10 @@ internal sealed class ExtractionSettings
     private readonly ConfigEntry<int> maxCustom;
     private readonly ConfigEntry<bool> duplicates;
     private readonly ConfigEntry<bool> debug;
+    private readonly ConfigEntry<float> targetVariance;
+    private readonly ConfigEntry<float> massGrowth;
+    private readonly ConfigEntry<float> bonusQuotaShare;
+    private readonly ConfigEntry<float> difficultyPayout;
     private readonly Dictionary<ExtractionKind, TypeSettings> types = new();
     private readonly ConfigEntry<int> minQuantity;
     private readonly ConfigEntry<int> maxQuantity;
@@ -34,16 +38,26 @@ internal sealed class ExtractionSettings
         duplicates = config.Bind(global, "AllowDuplicateTypes", true, "Allow multiple points of the same custom type per level.");
         debug = config.Bind(global, "EnableDebugLogging", false, "Log extraction assignment decisions.");
 
-        var defaults = new (ExtractionKind Kind, int Weight, bool Standard)[]
+        const string requirements = "Requirements";
+        targetVariance = Range(config, requirements, "TargetVarianceFraction", 0.20f, 0f, 0.80f,
+            "Maximum variation either side of the calculated custom requirement. 0.20 gives ±20%. Quantity still respects its configured bounds.");
+        massGrowth = Range(config, requirements, "MassGrowthPerLevel", 0.09f, 0f, 0.50f,
+            "Mass requirement growth per run level after the first. The native quota also adjusts mass targets when this setting is nonzero.");
+        bonusQuotaShare = Range(config, requirements, "BonusQuotaShare", 0.35f, 0.05f, 1f,
+            "Starting dollar goal of optional value-based extractors, as a fraction of an ordinary extractor's quota share.");
+        difficultyPayout = Range(config, requirements, "DifficultyPayoutBonus", 0.20f, 0f, 1f,
+            "Maximum additional proportional reward for difficult custom contracts and later run levels. Standard Quota and the legacy Weighted payout use their base multiplier.");
+
+        var defaults = new (ExtractionKind Kind, int Weight, bool Standard, float Payout)[]
         {
-            (ExtractionKind.StandardQuota, 30, true), (ExtractionKind.Weighted, 20, false),
-            (ExtractionKind.Quantity, 15, true), (ExtractionKind.ValuePrecision, 10, true),
-            (ExtractionKind.WeightPrecision, 10, true), (ExtractionKind.Gilded, 10, true),
-            (ExtractionKind.ConveyorChutes, 15, false), (ExtractionKind.Balanced, 8, false),
-            (ExtractionKind.Expiring, 8, false)
+            (ExtractionKind.StandardQuota, 30, true, 1f), (ExtractionKind.Weighted, 20, false, 1f),
+            (ExtractionKind.Quantity, 15, true, 1.15f), (ExtractionKind.ValuePrecision, 10, true, 1.35f),
+            (ExtractionKind.WeightPrecision, 10, true, 1.4f), (ExtractionKind.Gilded, 10, true, 1.5f),
+            (ExtractionKind.ConveyorChutes, 15, false, 5f), (ExtractionKind.Balanced, 8, false, 1.5f),
+            (ExtractionKind.Expiring, 8, false, 1.15f)
         };
-        foreach (var (kind, weight, standard) in defaults)
-            types.Add(kind, new TypeSettings(config, kind, weight, standard));
+        foreach (var (kind, weight, standard, payout) in defaults)
+            types.Add(kind, new TypeSettings(config, kind, weight, standard, payout));
 
         minQuantity = Range(config, "Quantity", "MinimumQuantity", 3, 1, 64, "Minimum number of individual valuables.");
         maxQuantity = Range(config, "Quantity", "MaximumQuantity", 8, 1, 64, "Maximum number of individual valuables required.");
@@ -71,13 +85,26 @@ internal sealed class ExtractionSettings
             allowQuota.Value, maxCustom.Value, duplicates.Value, random, supported);
     }
 
-    internal ExtractionPlan MakePlan(ExtractionKind kind, int level, float baseValue, float? feasibleTarget = null)
+    internal ExtractionPlan MakePlan(ExtractionKind kind, RequirementProfile profile, float? feasibleTarget = null)
     {
         var type = types[kind];
         var multiplier = Finite(type.Requirement.Value, 1f);
-        var payout = Finite(type.Payout.Value, 1f);
-        var massTarget = Finite(Plugin.Threshold.Value, 16f) * multiplier;
-        var valueTarget = MathF.Ceiling(Math.Clamp(baseValue, 1f, 100_000_000f) * multiplier);
+        var variance = Finite(targetVariance.Value, 0.20f);
+        var quota = profile.ValueBase(Finite(bonusQuotaShare.Value, 0.35f));
+        var mass = profile.MassBase(Finite(Plugin.Threshold.Value, 16f), Finite(massGrowth.Value, 0.09f));
+        var variesByPoint = kind switch
+        {
+            ExtractionKind.ConveyorChutes => false,
+            ExtractionKind.Expiring => Expiring.Varies,
+            ExtractionKind.Quantity => variance > 0f && maxQuantity.Value > minQuantity.Value,
+            _ => variance > 0f
+        };
+        var rewardProfile = variesByPoint ? profile : profile with { Variation = 0.5f };
+        var payoutFactor = kind is ExtractionKind.StandardQuota or ExtractionKind.Weighted ? 1f :
+            rewardProfile.RewardFactor(Finite(difficultyPayout.Value, 0.20f), shorterIsHarder: kind == ExtractionKind.Expiring);
+        var payout = RequirementProfile.PayoutMultiplier(type.BasePayout, Finite(type.Payout.Value, 1f), payoutFactor);
+        var massTarget = Math.Clamp(profile.Vary(mass, variance) * multiplier, 0.01f, 10_000f);
+        var valueTarget = MathF.Ceiling(Math.Clamp(profile.Vary(quota, variance) * multiplier, 1f, 100_000_000f));
         if (kind is ExtractionKind.ValuePrecision or ExtractionKind.WeightPrecision)
         {
             var precision = kind == ExtractionKind.ValuePrecision ? valuePrecision : weightPrecision;
@@ -87,17 +114,24 @@ internal sealed class ExtractionSettings
         var condition = kind == ExtractionKind.Gilded ? Finite(gildedCondition.Value, 95f) / 100f : 0f;
         var target = kind switch
         {
-            ExtractionKind.Weighted => massTarget,
-            ExtractionKind.Quantity => Math.Clamp(MathF.Ceiling((minQuantity.Value +
-                Math.Max(0, level - 1) * Finite(quantityScaling.Value, 0.5f)) * multiplier),
-                minQuantity.Value, Math.Max(minQuantity.Value, maxQuantity.Value)),
-            ExtractionKind.Gilded => MathF.Ceiling(valueTarget * Finite(gildedValue.Value, 1f)),
+            ExtractionKind.Weighted => Math.Clamp(MathF.Round(massTarget * 10f) / 10f, 1f, 100f),
+            ExtractionKind.Quantity => RequirementProfile.QuantityTarget(profile.Level, minQuantity.Value, maxQuantity.Value,
+                Finite(quantityScaling.Value, 0.5f), multiplier, profile.Vary(1f, variance)),
+            ExtractionKind.Gilded => MathF.Ceiling(Math.Clamp(valueTarget * Finite(gildedValue.Value, 1f), 1f, 100_000_000f)),
             ExtractionKind.ConveyorChutes => 0,
-            ExtractionKind.Balanced => MathF.Ceiling(valueTarget * Balanced.RequiredValueMultiplier),
+            ExtractionKind.Balanced => MathF.Ceiling(Math.Clamp(valueTarget * Balanced.RequiredValueMultiplier, 1f, 100_000_000f)),
             ExtractionKind.Expiring => 0,
             _ => valueTarget
         };
         return new(kind, target, target, float.PositiveInfinity, condition, payout);
+    }
+
+    internal ExtractionPlan WithPrecisionTarget(ExtractionPlan plan, float target)
+    {
+        if (plan.Kind is not (ExtractionKind.ValuePrecision or ExtractionKind.WeightPrecision) || !float.IsFinite(target) || target <= 0f)
+            return plan;
+        var precision = plan.Kind == ExtractionKind.ValuePrecision ? valuePrecision : weightPrecision;
+        return precision.Plan(plan.Kind, plan.Target, target, plan.PayoutMultiplier) with { Deadline = plan.Deadline };
     }
 
     internal static ConfigEntry<T> Range<T>(ConfigFile config, string section, string key, T fallback, T low, T high, string description)
@@ -116,7 +150,7 @@ internal sealed class ExtractionSettings
         private readonly ConfigEntry<int> maximumLevel;
         private readonly ConfigEntry<int> limit;
 
-        internal TypeSettings(ConfigFile config, ExtractionKind kind, int weight, bool standard)
+        internal TypeSettings(ConfigFile config, ExtractionKind kind, int weight, bool standard, float payout)
         {
             this.kind = kind;
             var section = kind.ToString();
@@ -129,11 +163,14 @@ internal sealed class ExtractionSettings
             maximumLevel = Range(config, section, "MaximumLevel", -1, -1, 1_000, "Last eligible run level. -1 is unlimited.");
             limit = Range(config, section, "MaximumInstancesPerLevel", -1, -1, 64, "Maximum copies per level. -1 is unlimited.");
             Requirement = Range(config, section, "RequirementMultiplier", 1f, 0.1f, 10f, "Multiplier applied once to the type's base requirement.");
-            Payout = Range(config, section, "PayoutMultiplier", 1f, 0f, 5f, "Multiplier on currency and haul earned by this type in solo. The legacy Rivals bridge keeps stock credit.");
+            BasePayout = payout;
+            Payout = Range(config, section, "PayoutMultiplier", 1f, 0f, 20f,
+                FormattableString.Invariant($"Factor on this type's {payout:0.##}x base currency and haul payout. The Requirements difficulty bonus also applies to custom contracts."));
         }
 
         internal ConfigEntry<float> Requirement { get; }
         internal ConfigEntry<float> Payout { get; }
+        internal float BasePayout { get; }
         internal SpawnRule SpawnRule => new(kind, enabled.Value, weight.Value, standard.Value, bonus?.Value == true,
             minimumLevel.Value, maximumLevel.Value < 0 ? -1 : Math.Max(minimumLevel.Value, maximumLevel.Value), limit.Value);
     }
@@ -185,12 +222,17 @@ internal sealed class ExpiringSettings
 
     internal bool Manual => manual.Value;
     internal bool Remote => remote.Value;
+    internal bool Varies => ExtractionSettings.Finite(maximum.Value, 240f) > ExtractionSettings.Finite(minimum.Value, 120f);
     internal float Warning => ExtractionSettings.Finite(warning.Value, 20f);
 
     internal float Deadline(int level, Random random)
+        => Deadline(level, (float)random.NextDouble());
+
+    internal float Deadline(int level, float roll)
     {
         var start = ExtractionSettings.Finite(minimum.Value, 120f);
         var end = Math.Max(start, ExtractionSettings.Finite(maximum.Value, 240f));
-        return start + (end - start) * (float)random.NextDouble() + Math.Max(0, level - 1) * ExtractionSettings.Finite(scaling.Value, 0f);
+        return start + (end - start) * Math.Clamp(ExtractionSettings.Finite(roll, 0.5f), 0f, 1f) +
+            Math.Max(0, level - 1) * ExtractionSettings.Finite(scaling.Value, 0f);
     }
 }

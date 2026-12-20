@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Globalization;
 using ExitGames.Client.Photon;
+using HarmonyLib;
 using Photon.Pun;
 using Photon.Realtime;
 using UnityEngine;
@@ -9,6 +10,7 @@ namespace MoreExtractTypes;
 
 internal static class RivalsBridge
 {
+    internal const int SettlementProtocol = 2;
     private static readonly Type? Api = Type.GetType("Rivals.Plugin.WeightedExtractCompatibility, Rivals", throwOnError: false);
     private static readonly Func<bool>? SharedMission = Bind<Func<bool>>("InSharedMission");
     private static readonly Func<bool>? Authority = Bind<Func<bool>>("IsAuthority");
@@ -21,6 +23,13 @@ internal static class RivalsBridge
     private static readonly Func<int[]>? TramActors = Bind<Func<int[]>>("TramCrewActors");
     private static readonly Func<int, int[], int[], bool>? ReserveTramCargo = Bind<Func<int, int[], int[], bool>>("ReserveTram");
     private static readonly Func<int, bool>? CompleteTramCargo = Bind<Func<int, bool>>("CompleteTram");
+    private static readonly Func<int>? SettlementVersion = Bind<Func<int>>("GetSettlementProtocol");
+    private static readonly Func<int, int, bool>? StartShipment = Bind<Func<int, int, bool>>("CanStartShipment");
+    private static readonly Func<int, int, int[], int[], int, bool>? ReserveShipmentCargo =
+        Bind<Func<int, int, int[], int[], int, bool>>("ReserveShipment");
+    private static readonly Func<int, bool>? CompleteShipmentCargo = Bind<Func<int, bool>>("CompleteShipment");
+    private static readonly Func<int, int[], int[], int, bool>? ReserveScaledTramCargo =
+        Bind<Func<int, int[], int[], int, bool>>("ReserveTramScaled");
 
     internal static bool Available => SharedMission is not null && Authority is not null && Start is not null && Claimed is not null &&
         Activator is not null && Side is not null && ReserveCargo is not null && CompleteCargo is not null;
@@ -36,6 +45,14 @@ internal static class RivalsBridge
     internal static int[] TramCrewActors() => TramActors?.Invoke() ?? [];
     internal static bool ReserveTram(int actor, int[] views, int[] dollars) => ReserveTramCargo?.Invoke(actor, views, dollars) == true;
     internal static bool CompleteTram(int actor) => CompleteTramCargo?.Invoke(actor) == true;
+    internal static bool SettlementAvailable => SettlementVersion?.Invoke() == SettlementProtocol && StartShipment is not null &&
+        ReserveShipmentCargo is not null && CompleteShipmentCargo is not null && ReserveScaledTramCargo is not null;
+    internal static bool CanStartShipment(int actor, int sequence) => StartShipment?.Invoke(actor, sequence) == true;
+    internal static bool ReserveShipment(int actor, int sequence, int[] views, int[] dollars, int factor) =>
+        ReserveShipmentCargo?.Invoke(actor, sequence, views, dollars, factor) == true;
+    internal static bool CompleteShipment(int sequence) => CompleteShipmentCargo?.Invoke(sequence) == true;
+    internal static bool ReserveTramScaled(int actor, int[] views, int[] dollars, int factor) =>
+        ReserveScaledTramCargo?.Invoke(actor, views, dollars, factor) == true;
 
     private static T? Bind<T>(string name) where T : Delegate =>
         Api?.GetMethod(name, BindingFlags.Public | BindingFlags.Static)?.CreateDelegate(typeof(T)) as T;
@@ -45,9 +62,15 @@ internal sealed class RivalsLiftNetwork : MonoBehaviour, IPunInstantiateMagicCal
 {
     private const string PrefabPrefix = "WeightedExtract/Room/";
     private const string TramPrefix = "WeightedExtract/Tram/";
+    private const string ManualPrefix = "MoreExtractTypes/Manual/";
     private const string SupportsLift = "weightedExtractProtocol";
     private const string SupportsTram = "expiringTramProtocol";
+    private const string SupportsManual = "manualExtractProtocol";
+    private const string SupportsSettlement = "weightedExtractSettlementProtocol";
     private const int Protocol = 1;
+    private const int ManualProtocol = 2;
+    private static readonly AccessTools.FieldRef<PlayerAvatar, bool> Dead = AccessTools.FieldRefAccess<PlayerAvatar, bool>("deadSet");
+    private static readonly AccessTools.FieldRef<PlayerAvatar, bool> Disabled = AccessTools.FieldRefAccess<PlayerAvatar, bool>("isDisabled");
     private static Room? advertisedRoom;
     private static float nextAdvertise;
     private CargoLift lift = null!;
@@ -64,7 +87,13 @@ internal sealed class RivalsLiftNetwork : MonoBehaviour, IPunInstantiateMagicCal
         if (ReferenceEquals(advertisedRoom, room) || Time.unscaledTime < nextAdvertise)
             return;
         nextAdvertise = Time.unscaledTime + 0.75f;
-        if (PhotonNetwork.LocalPlayer.SetCustomProperties(new Hashtable { [SupportsLift] = Protocol, [SupportsTram] = RivalsBridge.TramAvailable ? 1 : 0 }))
+        if (PhotonNetwork.LocalPlayer.SetCustomProperties(new Hashtable
+        {
+            [SupportsLift] = Protocol,
+            [SupportsTram] = RivalsBridge.TramAvailable ? 1 : 0,
+            [SupportsManual] = ManualProtocol,
+            [SupportsSettlement] = RivalsBridge.SettlementAvailable ? RivalsBridge.SettlementProtocol : 0
+        }))
             advertisedRoom = room;
     }
 
@@ -72,25 +101,69 @@ internal sealed class RivalsLiftNetwork : MonoBehaviour, IPunInstantiateMagicCal
         PhotonNetwork.CurrentRoom is { IsOpen: false, IsVisible: false } room &&
         room.Players.Values.All(player => !player.IsInactive && player.CustomProperties[SupportsLift] is int protocol && protocol == Protocol);
 
-    internal static bool CanPlaceTram => CanPlace && RivalsBridge.TramAvailable &&
-        PhotonNetwork.CurrentRoom.Players.Values.All(player => player.CustomProperties[SupportsTram] is 1);
+    internal static bool Supports(ExtractionKind kind) => kind switch
+    {
+        ExtractionKind.Weighted => true,
+        ExtractionKind.Expiring => RivalsBridge.TramAvailable && AllSupport(SupportsTram),
+        ExtractionKind.ConveyorChutes => ScaledSettlement && AllSupport(SupportsManual, ManualProtocol),
+        _ => IsManual(kind) && AllSupport(SupportsManual, ManualProtocol)
+    };
 
-    internal static GameObject Spawn(TileLook look, ExtractionKind kind, Vector3 center, Quaternion rotation, float requirement,
-        Vector3 parentPosition, int side, int column, int row) =>
-        PhotonNetwork.InstantiateRoomObject((kind == ExtractionKind.Expiring ? TramPrefix : PrefabPrefix) + (int)look.Region, center, rotation, 0,
-            [requirement, parentPosition, side, column, row]);
+    internal static bool ScaledSettlement => RivalsBridge.SettlementAvailable && PhotonNetwork.CurrentRoom is not null &&
+        AllSupport(SupportsSettlement, RivalsBridge.SettlementProtocol);
+
+    private static bool AllSupport(string key, int version = Protocol) =>
+        PhotonNetwork.CurrentRoom.Players.Values.All(player => player.CustomProperties[key] is int protocol && protocol == version);
+
+    private static bool IsManual(ExtractionKind kind) => kind is ExtractionKind.Quantity or ExtractionKind.ValuePrecision or
+        ExtractionKind.WeightPrecision or ExtractionKind.Gilded or ExtractionKind.ConveyorChutes or ExtractionKind.Balanced;
+
+    internal static GameObject Spawn(TileLook look, ExtractionPlan plan, Vector3 center, Quaternion rotation,
+        Vector3 parentPosition, int side, int column, int row)
+    {
+        var region = (int)look.Region;
+        var prefab = plan.Kind switch
+        {
+            ExtractionKind.Weighted => PrefabPrefix + region,
+            ExtractionKind.Expiring => TramPrefix + region,
+            _ => ManualPrefix + region + "/" + (int)plan.Kind
+        };
+        object requirement = plan.Kind switch
+        {
+            ExtractionKind.Weighted => Mathf.Clamp(plan.Target, 1f, 100f),
+            ExtractionKind.Expiring => plan.Deadline,
+            _ => new[] { plan.Target, plan.Minimum, plan.Maximum, plan.MinimumCondition }
+        };
+        // The wheel and drawers receive the room data. PhysGrabObject reads the first three entries as its scale.
+        object[] data = plan.Kind is ExtractionKind.ConveyorChutes or ExtractionKind.Balanced
+            ? [1f, 1f, 1f, requirement, parentPosition, side, column, row]
+            : [requirement, parentPosition, side, column, row];
+        return PhotonNetwork.InstantiateRoomObject(prefab, center, rotation, 0, data);
+    }
 
     internal static bool CreatePrefab(string __0, Vector3 __1, Quaternion __2, ref GameObject __result)
     {
         var tram = __0.StartsWith(TramPrefix, StringComparison.Ordinal);
-        if (!tram && !__0.StartsWith(PrefabPrefix, StringComparison.Ordinal))
+        var manual = __0.StartsWith(ManualPrefix, StringComparison.Ordinal);
+        if (!tram && !manual && !__0.StartsWith(PrefabPrefix, StringComparison.Ordinal))
             return true;
-        if (!RivalsBridge.Available || !RivalsBridge.InMission || (tram && !RivalsBridge.TramAvailable) ||
-            !int.TryParse(__0.Substring(tram ? TramPrefix.Length : PrefabPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var region) ||
-            !TileLook.TryGet((Region)region, out var look))
+        if (!RivalsBridge.Available || !RivalsBridge.InMission || (tram && !RivalsBridge.TramAvailable))
             return false;
 
-        __result = Placement.CreateNetworkRoom(LevelGenerator.Instance, look, __1, __2, tram);
+        var suffix = __0.Substring(manual ? ManualPrefix.Length : tram ? TramPrefix.Length : PrefabPrefix.Length);
+        var kind = tram ? ExtractionKind.Expiring : ExtractionKind.Weighted;
+        if (manual)
+        {
+            var separator = suffix.IndexOf('/');
+            if (separator < 0 || !int.TryParse(suffix.Substring(separator + 1), NumberStyles.None, CultureInfo.InvariantCulture, out var type) ||
+                !IsManual(kind = (ExtractionKind)type))
+                return false;
+            suffix = suffix.Substring(0, separator);
+        }
+        if (!int.TryParse(suffix, NumberStyles.None, CultureInfo.InvariantCulture, out var region) ||
+            !TileLook.TryGet((Region)region, out var look))
+            return false;
+        __result = Placement.CreateNetworkRoom(LevelGenerator.Instance, look, __1, __2, kind);
         return false;
     }
 
@@ -98,18 +171,54 @@ internal sealed class RivalsLiftNetwork : MonoBehaviour, IPunInstantiateMagicCal
     {
         view = GetComponent<PhotonView>();
         lift = GetComponent<CargoLift>();
-        if (!view.IsRoomView || view.InstantiationData is not [float requirement, Vector3 parent, int side, int column, int row] ||
-            side is < 0 or > 3 || !float.IsFinite(requirement) || requirement < 1 || requirement > (lift.IsTram ? 124_000f : 100f))
+        if (!view.IsRoomView)
             return;
-        if (lift.IsTram)
-            lift.SetNetworkTram(requirement);
+        var data = view.InstantiationData;
+        if (lift.Kind is ExtractionKind.ConveyorChutes or ExtractionKind.Balanced)
+        {
+            if (data is not [1f, 1f, 1f, .. var roomData])
+                return;
+            data = roomData;
+        }
+        if (data is not [object requirement, Vector3 parent, int side, int column, int row] || side is < 0 or > 3)
+            return;
+        if (IsManual(lift.Kind))
+        {
+            if (requirement is not float[] { Length: 4 } values || !lift.SetNetworkManual(values))
+                return;
+        }
         else
-            lift.SetNetworkThreshold(requirement);
+        {
+            if (requirement is not float limit || !float.IsFinite(limit) || limit < 1 || limit > (lift.IsTram ? 124_000f : 100f))
+                return;
+            if (lift.IsTram)
+                lift.SetNetworkTram(limit);
+            else
+                lift.SetNetworkThreshold(limit);
+        }
         Placement.SetGridPosition(GetComponent<Module>(), column, row);
         if (!PhotonNetwork.IsMasterClient && Placement.OpenRemoteEntrance(gameObject.scene, parent, side) is { } module)
             GetComponent<LiftRoom>().MatchConnection(module.transform);
         view.ObservedComponents = [this];
         view.Synchronization = ViewSynchronization.UnreliableOnChange;
+    }
+
+    internal void RequestActivation(int slot) => view.RPC(nameof(ActivateBonusExtract), RpcTarget.MasterClient, slot);
+
+    [PunRPC]
+    private void ActivateBonusExtract(int slot, PhotonMessageInfo info)
+    {
+        if (!lift || !PhotonNetwork.IsMasterClient || !RivalsBridge.OwnsAuthority ||
+            info.Sender is not { IsInactive: false } sender || RivalsBridge.CrewSide(sender.ActorNumber) == 0)
+            return;
+        foreach (var avatar in FindObjectsByType<PlayerAvatar>(FindObjectsSortMode.None))
+        {
+            if (avatar.gameObject.scene != gameObject.scene || !avatar.TryGetComponent<PhotonView>(out var playerView) ||
+                playerView.OwnerActorNr != sender.ActorNumber || Dead(avatar) || Disabled(avatar))
+                continue;
+            lift.RequestSharedActivation(sender.ActorNumber, avatar.transform.position, slot);
+            return;
+        }
     }
 
     public void OnPhotonSerializeView(PhotonStream stream, PhotonMessageInfo info)
@@ -126,17 +235,50 @@ internal sealed class RivalsLiftNetwork : MonoBehaviour, IPunInstantiateMagicCal
             stream.SendNext(snapshot.Message);
             stream.SendNext(snapshot.Views);
             stream.SendNext(snapshot.Positions);
+            if (IsManual(lift.Kind))
+            {
+                var controls = lift.ManualSnapshot;
+                stream.SendNext(controls.Ready);
+                stream.SendNext(controls.Dollars);
+                stream.SendNext(controls.Target);
+                stream.SendNext(controls.Lower);
+                stream.SendNext(controls.Upper);
+                stream.SendNext(controls.Tilt);
+                stream.SendNext(controls.Moving);
+            }
+            if (lift.Kind == ExtractionKind.ConveyorChutes)
+            {
+                var drawer = lift.DrawerSnapshot;
+                stream.SendNext(drawer.Seated);
+                stream.SendNext(drawer.Ready);
+                stream.SendNext(drawer.Completed);
+                stream.SendNext(drawer.Processed);
+                stream.SendNext(drawer.Recipes);
+            }
         }
         else
         {
             var snapshot = new LiftSnapshot((float)stream.ReceiveNext(), (float)stream.ReceiveNext(),
                 (int)stream.ReceiveNext(), (int)stream.ReceiveNext(), (string)stream.ReceiveNext(),
                 (int[])stream.ReceiveNext(), (float[])stream.ReceiveNext());
-            if (info.Sender is { IsMasterClient: true })
-                lift.ApplySnapshot(snapshot);
+            if (info.Sender is not { IsMasterClient: true })
+                return;
+            lift.ApplySnapshot(snapshot);
+            if (IsManual(lift.Kind))
+                lift.ApplyManualSnapshot(new ManualExtractSnapshot((bool)stream.ReceiveNext(), (int)stream.ReceiveNext(),
+                    (float)stream.ReceiveNext(), (float)stream.ReceiveNext(), (float)stream.ReceiveNext(),
+                    (Quaternion)stream.ReceiveNext(), (bool)stream.ReceiveNext()));
+            if (lift.Kind == ExtractionKind.ConveyorChutes)
+                lift.ApplyDrawerSnapshot(new DrawerExtractSnapshot((int)stream.ReceiveNext(), (int)stream.ReceiveNext(),
+                    (int)stream.ReceiveNext(), (int)stream.ReceiveNext(), (int[])stream.ReceiveNext()));
         }
     }
 }
 
 internal readonly record struct LiftSnapshot(float Height, float Hatch, int Stage, int Actor, string Message, int[] Views, float[] Positions);
+
+internal readonly record struct ManualExtractSnapshot(bool Ready, int Dollars, float Target, float Lower, float Upper, Quaternion Tilt,
+    bool Moving);
+
+internal readonly record struct DrawerExtractSnapshot(int Seated, int Ready, int Completed, int Processed, int[] Recipes);
 

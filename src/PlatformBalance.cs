@@ -50,6 +50,7 @@ internal sealed class PlatformBalance : MonoBehaviour
     private Vector3 size;
     private Vector2 tilt;
     private Vector2 angularSpeed;
+    internal float SupportedMass { get; private set; }
 
     internal void Initialize(BoxCollider collider, Vector3 loadSize, BalanceSettings options)
     {
@@ -72,10 +73,31 @@ internal sealed class PlatformBalance : MonoBehaviour
 
     internal void Tick(float delta)
     {
-        // The custom deck only spawns in an offline room. Avoid a second physics authority if that scope changes.
-        if (SemiFunc.IsMultiplayer() || !surface.enabled)
+        // CargoLift only samples the deck on the solo instance or the Rivals authority.
+        if (!surface.enabled)
             return;
 
+        MeasureLoad(out var mass, out var moment);
+        var loaded = mass >= MinimumWeightedMass;
+        var offset = loaded ? moment / mass : Vector2.zero;
+        var loadStrength = mass / (mass + 2f);
+        var target = Vector2.ClampMagnitude(offset * (settings.Sensitivity * loadStrength), settings.MaximumTiltAngle);
+        tilt = Vector2.SmoothDamp(tilt, target, ref angularSpeed,
+            settings.Damping / settings.ResponseSpeed, settings.MaximumTiltAngle * settings.ResponseSpeed, delta);
+        tilt = Vector2.ClampMagnitude(tilt, settings.MaximumTiltAngle);
+        var angle = tilt.magnitude;
+        var rotation = angle > 0.001f ? Quaternion.AngleAxis(angle, new Vector3(tilt.y, 0f, -tilt.x)) : Quaternion.identity;
+        deck.MoveRotation(transform.parent.rotation * restRotation * rotation);
+    }
+
+    internal float MeasureSupportedMass()
+    {
+        MeasureLoad(out _, out _);
+        return SupportedMass;
+    }
+
+    private void MeasureLoad(out float mass, out Vector2 moment)
+    {
         var center = transform.TransformPoint(Vector3.up * (size.y / 2f - 0.07f));
         var half = size * 0.5f + new Vector3(0.14f, 0.12f, 0.14f);
         var count = Physics.OverlapBoxNonAlloc(center, half, volumeHits, transform.rotation, Physics.AllLayers,
@@ -119,19 +141,21 @@ internal sealed class PlatformBalance : MonoBehaviour
             if (candidate.Direct)
                 supported.Add(candidate.Body);
 
-        var mass = 0f;
-        var moment = Vector2.zero;
+        mass = 0f;
+        moment = Vector2.zero;
+        SupportedMass = 0f;
         foreach (var candidate in ordered)
         {
             if (!supported.Contains(candidate.Body) && !RestingOverSupport(candidate, up))
                 continue;
             supported.Add(candidate.Body);
 
-            var physical = candidate.Body.GetComponentInParent<PhysGrabObject>();
-            if (!Counts(candidate.Body, playerBody, physical))
-                continue;
             var bodyMass = candidate.Body.mass;
             if (!float.IsFinite(bodyMass) || bodyMass < MinimumWeightedMass)
+                continue;
+            SupportedMass += bodyMass;
+            var physical = candidate.Body.GetComponentInParent<PhysGrabObject>();
+            if (!Counts(candidate.Body, playerBody, physical))
                 continue;
 
             // Measure the center of mass in the untilted room frame so measuring the tilt cannot amplify it.
@@ -141,18 +165,9 @@ internal sealed class PlatformBalance : MonoBehaviour
             mass += bodyMass;
         }
 
-        var loaded = mass >= MinimumWeightedMass;
-        var offset = loaded ? moment / mass : Vector2.zero;
-        var loadStrength = mass / (mass + 2f);
-        var target = Vector2.ClampMagnitude(offset * (settings.Sensitivity * loadStrength), settings.MaximumTiltAngle);
-        tilt = Vector2.SmoothDamp(tilt, target, ref angularSpeed,
-            settings.Damping / settings.ResponseSpeed, settings.MaximumTiltAngle * settings.ResponseSpeed, delta);
-        tilt = Vector2.ClampMagnitude(tilt, settings.MaximumTiltAngle);
-        var angle = tilt.magnitude;
-        var rotation = angle > 0.001f ? Quaternion.AngleAxis(angle, new Vector3(tilt.y, 0f, -tilt.x)) : Quaternion.identity;
-        deck.MoveRotation(transform.parent.rotation * restRotation * rotation);
-
     }
+
+    internal void ApplyRotation(Quaternion rotation) => deck.MoveRotation(transform.parent.rotation * rotation);
 
     private bool Counts(Rigidbody body, Rigidbody? playerBody, PhysGrabObject? physical)
     {

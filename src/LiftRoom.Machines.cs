@@ -249,10 +249,11 @@ internal sealed partial class LiftRoom
             var z = LoadSize.z / 2f - 0.23f;
             Box(platform, "Cradle side beam", new(sideX - side * 0.095f, 0.07f, 0),
                 new(0.16f, 0.14f, LoadSize.z), paint, false);
-            Box(machinery, "Cradle overhead gantry", new(sideX, 4.68f, DeckZ), new(0.47f, 0.42f, LoadSize.z + 0.64f), steel, false);
+            Box(machinery, "Cradle overhead gantry", new(sideX, BalancedShaftTop - 0.37f, DeckZ),
+                new(0.47f, 0.42f, LoadSize.z + 0.64f), steel, false);
             foreach (var end in new[] { -1, 1 })
             {
-                var anchor = new Vector3(sideX, 4.53f, DeckZ + end * z);
+                var anchor = new Vector3(sideX, BalancedShaftTop - 0.52f, DeckZ + end * z);
                 var shoe = new Vector3(sideX, 0.23f, end * z);
                 Box(platform, "Cradle rope shoe", shoe, new(0.22f, 0.45f, 0.25f), steel, false);
                 Cylinder(machinery, "Cradle cable drum", anchor + Vector3.up * 0.14f, new(0.58f, 0.26f, 0.58f), paint);

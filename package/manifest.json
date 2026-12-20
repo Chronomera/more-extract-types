@@ -1,8 +1,8 @@
 {
   "name": "MoreExtractTypes",
-  "version_number": "1.0.0",
-  "website_url": "",
-  "description": "Eight custom extraction rooms for R.E.P.O. v0.5.4, with solo inspection and optional Rivals support for Chain Freight and Baggage Tram.",
+  "version_number": "1.1.0",
+  "website_url": "https://github.com/Chronomera/more-extract-types/issues",
+  "description": "Eight custom extraction types for R.E.P.O. v0.5.4, with variable requirements, difficulty-based rewards, solo inspection, and optional Rivals support.",
   "dependencies": [
     "BepInEx-BepInExPack-5.4.2305"
   ]

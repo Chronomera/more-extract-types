@@ -107,7 +107,49 @@ internal static class ExtractionChecks
         Verify(!gildedPlan.Ready(new LoadSummary(1, 2f, 3_999)), "Gilded loses readiness when qualifying value drops below the target");
         Verify(LiftRules.NativeCredit(7_999) == 7 && LiftRules.NativeCredit(-2_000) == 0, "native credit uses whole thousands of actual nonnegative dollars");
 
-        Console.WriteLine($"{checks} checks passed for distribution, weighted, quantity, precision, and gilded rules.");
+        var routine = new RequirementProfile(1, 10_000f, 0.5f, Bonus: false);
+        var optional = routine with { Bonus = true };
+        Verify(routine.ValueBase(0.35f) == 10_000f && optional.ValueBase(0.35f) == 3_500f,
+            "mandatory and optional value targets use the native quota at their own scale");
+        Verify(optional.Vary(10_000f, 0.2f) == 10_000f, "middle roll preserves the underlying requirement");
+        var easy = optional with { Variation = 0f };
+        var hard = optional with { Variation = 1f };
+        Verify(easy.Vary(10_000f, 0.2f) < optional.Vary(10_000f, 0.2f) &&
+            hard.Vary(10_000f, 0.2f) > optional.Vary(10_000f, 0.2f), "both extremes produce distinct requirements on the same level");
+        Verify(easy.Vary(10_000f, 0f) == hard.Vary(10_000f, 0f), "disabling variance retains the same baseline for every roll");
+        var earlyEstimate = optional with { QuotaPerPoint = 0f };
+        var lateEstimate = earlyEstimate with { Level = 8 };
+        Verify(lateEstimate.ValueBase(0.35f) > earlyEstimate.ValueBase(0.35f),
+            "missing native quota has a progressive value fallback");
+        Verify(lateEstimate.MassBase(16f, 0.09f) > earlyEstimate.MassBase(16f, 0.09f) &&
+            lateEstimate.MassBase(16f, 0f) == 16f, "mass growth progresses without a stock reading and is configurable");
+        Verify(hard.RewardFactor(0.2f) > easy.RewardFactor(0.2f) &&
+            hard.RewardFactor(0.2f, shorterIsHarder: true) < easy.RewardFactor(0.2f, shorterIsHarder: true),
+            "harder loads and shorter deadlines boost their respective rewards");
+        Verify(lateEstimate.RewardFactor(0.2f) > earlyEstimate.RewardFactor(0.2f) && hard.RewardFactor(0f) == 1f,
+            "later rounds can pay a higher premium and zero preserves the configured base");
+        Verify(RequirementProfile.PayoutMultiplier(5f, 1f, 1f) == 5f,
+            "an unchanged legacy payout setting enables the new type's authored base reward");
+        Verify(RequirementProfile.PayoutMultiplier(1.5f, 2f, 1.25f) == 3.75f &&
+            RequirementProfile.PayoutMultiplier(5f, 0f, 1.2f) == 0f &&
+            RequirementProfile.PayoutMultiplier(5f, 10f, 1.2f) == 20f,
+            "type, player, and difficulty factors compose once with an explicit zero and a bounded maximum");
+        Verify(RequirementProfile.QuantityTarget(1, 3, 8, 0.5f, 1f, 0.8f) == 3f &&
+            RequirementProfile.QuantityTarget(1, 3, 8, 0.5f, 1f, 1.2f) == 4f, "early Quantity contracts vary within their bounds");
+        Verify(RequirementProfile.QuantityTarget(25, 3, 8, 0.5f, 1f, 0.8f) == 7f &&
+            RequirementProfile.QuantityTarget(25, 3, 8, 0.5f, 1f, 1.2f) == 8f, "late Quantity retains variation near its configured cap");
+        Verify(RequirementProfile.QuantityTarget(8, 2, 2, 0.5f, 1f, 1.2f) == 2f,
+            "a user-pinned quantity stays pinned");
+
+        LoadSummary[] samples = [new(1, 4f, 2_000), new(1, 6f, 2_500), new(1, 7f, 3_000)];
+        var largeRequest = valuePlan with { Target = 7_500f };
+        Verify(PrecisionAnchors.FindNear(largeRequest, samples) == 7_500f, "late precision can anchor to more than two distinct valuables");
+        Verify(PrecisionAnchors.FindNear(massPlan with { Target = 14f }, samples) == 13f,
+            "mass precision chooses the closest actual total without using a valuable twice");
+        Verify(PrecisionAnchors.FindNear(valuePlan, []) is null && PrecisionAnchors.FindNear(gildedPlan, samples) is null,
+            "only precision requests with available loot produce an anchor");
+
+        Console.WriteLine($"{checks} checks passed for distribution, load rules, requirement progression, and difficulty rewards.");
 
         void Verify(bool passed, string scenario)
         {

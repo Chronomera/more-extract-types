@@ -67,6 +67,20 @@ internal static class StandardExtractions
 
     private static HarmonyMethod Hook(string name) => new(typeof(StandardExtractions), name);
 
+    internal static bool TryGetQuotaShare(out float dollars)
+    {
+        dollars = 0f;
+        var round = RoundDirector.instance;
+        var generator = LevelGenerator.Instance;
+        if (!round || !generator || round.gameObject.scene != generator.gameObject.scene || !PointsFetched(round))
+            return false;
+        var points = RequiredPoints(round);
+        if (points <= 0)
+            return false;
+        dollars = RequiredHaul(round) / points;
+        return dollars > 0f;
+    }
+
     private static void AssignPoints(RoundDirector __instance)
     {
         if (__instance != RoundDirector.instance)
@@ -108,9 +122,10 @@ internal static class StandardExtractions
             var candidates = new Dictionary<ExtractionKind, Candidate>();
             if (index >= Plugin.Settings.MinimumStandard && volume && volume.Extraction && point.haulGoalScreen)
             {
+                var profile = new RequirementProfile(level, nativeShare, (float)random.NextDouble(), Bonus: false);
                 foreach (var kind in SupportedTypes)
                 {
-                    var plan = Plugin.Settings.MakePlan(kind, level, nativeShare);
+                    var plan = Plugin.Settings.MakePlan(kind, profile);
                     var witness = FindWitness(plan, pool, nativeShare, budget, chooseTarget: true);
                     if (witness is null)
                         continue;
@@ -119,7 +134,7 @@ internal static class StandardExtractions
                         var metric = kind == ExtractionKind.ValuePrecision
                             ? witness.Sum(item => item.Dollars)
                             : witness.Sum(item => item.Mass);
-                        plan = Plugin.Settings.MakePlan(kind, level, nativeShare, metric);
+                        plan = Plugin.Settings.WithPrecisionTarget(plan, metric);
                     }
                     if (plan.Ready(Summarize(witness)))
                         candidates.Add(kind, new Candidate(plan, witness));
@@ -137,7 +152,8 @@ internal static class StandardExtractions
             }
 
             // Reserve a conservative, disjoint stock shipment for ordinary quota points as well.
-            var stockShipment = FindWitness(Plugin.Settings.MakePlan(ExtractionKind.StandardQuota, level, nativeShare),
+            var stock = new RequirementProfile(level, nativeShare, 0.5f, Bonus: false);
+            var stockShipment = FindWitness(Plugin.Settings.MakePlan(ExtractionKind.StandardQuota, stock),
                 pool, nativeShare, budget, chooseTarget: false, stockOnly: true);
             if (stockShipment is not null)
                 RemoveWitness(pool, stockShipment);

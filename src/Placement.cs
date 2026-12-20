@@ -104,7 +104,7 @@ internal static class Placement
             return;
 
         var selected = Plugin.Settings.Choose(Plugin.Selection, bonus: true, MissionClock.Level, random,
-            kind => !networked || kind == ExtractionKind.Weighted || kind == ExtractionKind.Expiring && RivalsLiftNetwork.CanPlaceTram);
+            kind => !networked || RivalsLiftNetwork.Supports(kind));
         if (selected == ExtractionKind.StandardQuota)
             return;
 
@@ -151,7 +151,9 @@ internal static class Placement
                 state.Apply(open: true);
             Physics.SyncTransforms();
 
-            var intrusions = Physics.OverlapBox(slot.Center + Vector3.up * 5.72f, new Vector3(7.18f, 5.62f, 7.18f),
+            var bottom = kind == ExtractionKind.Balanced ? LiftRoom.BalancedPitFloorY - 0.28f : 0.10f;
+            var top = kind == ExtractionKind.Balanced ? LiftRoom.BalancedShaftTop + 0.06f : 11.34f;
+            var intrusions = Physics.OverlapBox(slot.Center + Vector3.up * ((top + bottom) * 0.5f), new Vector3(7.18f, (top - bottom) * 0.5f, 7.18f),
                 rotation, Physics.AllLayers, QueryTriggerInteraction.Ignore);
             if (intrusions.Length > 0 || !Walkable(entry, slot.Inward, rotation))
             {
@@ -161,10 +163,11 @@ internal static class Placement
 
             if (networked)
             {
-                var requirement = kind == ExtractionKind.Expiring ? Plugin.Settings.Expiring.Deadline(MissionClock.Level, random)
-                    : Mathf.Clamp(Plugin.Settings.MakePlan(ExtractionKind.Weighted, MissionClock.Level, 4_000f).Target, 1f, 100f);
-                room = RivalsLiftNetwork.Spawn(look, kind, slot.Center, rotation, requirement,
+                var plan = MakeBonusPlan(kind, random, inspection: false, out var profile);
+                room = RivalsLiftNetwork.Spawn(look, plan, slot.Center, rotation,
                     slot.Parent.transform.position, parentSide, slot.X, slot.Y);
+                if (room)
+                    room.GetComponent<CargoLift>().SetRequirementProfile(profile, plan);
             }
             else
             {
@@ -218,25 +221,33 @@ internal static class Placement
     }
 
     internal static GameObject CreateNetworkRoom(LevelGenerator generator, TileLook look, Vector3 center,
-        Quaternion rotation, bool tram) => CreateRoom(generator.LevelParent.transform, look, center, rotation,
-            tram ? Plugin.Settings.MakePlan(ExtractionKind.Expiring, MissionClock.Level, 4_000f) with { Deadline = float.PositiveInfinity }
-                : ExtractionPlan.Weighted(Plugin.Threshold.Value), 4_000f, networked: true, connectToMap: true);
+        Quaternion rotation, ExtractionKind kind) => CreateRoom(generator.LevelParent.transform, look, center, rotation,
+            Plugin.Settings.MakePlan(kind, new RequirementProfile(MissionClock.Level, 0f, 0.5f, Bonus: true)) with
+            { Deadline = float.PositiveInfinity }, networked: true, connectToMap: true);
 
     internal static GameObject CreateSoloRoom(Transform parent, TileLook look, Vector3 center, Quaternion rotation,
         ExtractionKind kind, System.Random random, bool inspection, bool connectToMap)
     {
+        var plan = MakeBonusPlan(kind, random, inspection, out var profile);
+        var room = CreateRoom(parent, look, center, rotation, plan, networked: false, connectToMap);
+        room.GetComponent<CargoLift>().SetRequirementProfile(profile, plan);
+        return room;
+    }
+
+    private static ExtractionPlan MakeBonusPlan(ExtractionKind kind, System.Random random, bool inspection, out RequirementProfile profile)
+    {
         if (kind == ExtractionKind.StandardQuota)
             throw new ArgumentOutOfRangeException(nameof(kind), "Standard Quota uses the native mandatory extractor.");
-        var level = MissionClock.Level;
-        var baseValue = Math.Min(8_000f, 3_000f + 500f * (level - 1));
-        var plan = Plugin.Settings.MakePlan(kind, level, baseValue);
-        if (kind == ExtractionKind.Expiring)
-            plan = plan with { Deadline = inspection ? float.PositiveInfinity : Plugin.Settings.Expiring.Deadline(level, random) };
-        return CreateRoom(parent, look, center, rotation, plan, baseValue, networked: false, connectToMap);
+        StandardExtractions.TryGetQuotaShare(out var quota);
+        profile = new RequirementProfile(MissionClock.Level, quota, (float)random.NextDouble(), Bonus: true);
+        var plan = Plugin.Settings.MakePlan(kind, profile);
+        return kind == ExtractionKind.Expiring
+            ? plan with { Deadline = inspection ? float.PositiveInfinity : Plugin.Settings.Expiring.Deadline(profile.Level, profile.Roll) }
+            : plan;
     }
 
     private static GameObject CreateRoom(Transform parent, TileLook look, Vector3 center,
-        Quaternion rotation, ExtractionPlan plan, float baseValue, bool networked, bool connectToMap)
+        Quaternion rotation, ExtractionPlan plan, bool networked, bool connectToMap)
     {
         var room = new GameObject($"More Extract Types - {look.Name}");
         room.SetActive(false);
@@ -250,9 +261,10 @@ internal static class Placement
                 room.AddComponent<Module>().type = Module.Type.DeadEnd;
             }
             var settings = Plugin.Settings;
-            var manual = plan.Kind != ExtractionKind.Weighted && (plan.Kind != ExtractionKind.Expiring || !networked && settings.Expiring.Manual);
+            var manual = plan.Kind is not (ExtractionKind.Weighted or ExtractionKind.Balanced) &&
+                         (plan.Kind != ExtractionKind.Expiring || !networked && settings.Expiring.Manual);
             var design = LiftRoom.Build(room, look, plan.Kind, settings.Balanced, manual, connectToMap, networked);
-            room.AddComponent<CargoLift>().Configure(design, plan, baseValue, manual);
+            room.AddComponent<CargoLift>().Configure(design, plan, manual);
             if (networked)
                 room.AddComponent<RivalsLiftNetwork>();
             return room;

@@ -1,16 +1,23 @@
 # Changelog
 
+## 1.1.0
+
+- Balanced now rises into an open shaft under wheel power. Load weight increases crank resistance. The pit has a spiral recovery ramp, and loose valuables take normal impact damage.
+- Conveyor Chutes samples exact pairs of small valuables on first opening or entry. Picture frames identify each slot's pair, and correctly loaded drawers process one at a time.
+- Requirements vary by extraction and scale with run progress. Rewards depend on type and difficulty, with a 5× base for Conveyor Chutes.
+- Compatible Rivals sessions can use the expanded optional roster. The activating crew owns the extract, and Expiring pays each crew for its own carriage. Sequential drawer shipments and scaled shared payouts use the updated Rivals bridge.
+
 ## 1.0.0
 
-- Lowered the Suspended Cradle's lethal zone to the final 85 cm above the pit floor. Cargo committed before descent is excluded from the hazard and unloaded normally.
+- Lowered Balanced's lethal zone to the final 85 cm above the pit floor. Cargo committed before descent is excluded from the hazard and unloaded normally.
 - Initial public release with eight custom extractors and an in-game solo inspection mode.
 
 ## 0.2.11
 
 - Fitted and checked the room-side doorway finishes against the stock McJannek Station, Swiftbroom Academy, and Museum of Human Art connectors.
-- Raised the Baggage Tram's carriage floors and separated overlapping carriage shell faces to fix texture flicker.
+- Raised Expiring's carriage floors and separated overlapping carriage shell faces to fix texture flicker.
 - Custom loading decks, active tram carriages, and Conveyor drawers use the stock drop-damage protection.
-- The Suspended Cradle pit uses stock lethal pit behavior. Committed extraction cargo is exempt during descent.
+- Balanced's pit uses stock lethal pit behavior. Committed extraction cargo is exempt during descent.
 
 ## 0.2.10
 
@@ -26,12 +33,12 @@
 
 ## 0.2.8
 
-- Switchback drawers snap into solid sockets while held and pull free with the grab beam until extraction begins.
+- Conveyor Chutes drawers snap into solid sockets while held and pull free with the grab beam until extraction begins.
 - Initialized drawer impact and break callbacks to fix repeated null-reference errors.
 
 ## 0.2.7
 
-- Fixed the grab exception on Switchback drawers. The drawer pulls now have their own grab colliders.
+- Fixed the grab exception on Conveyor Chutes drawers. The drawer pulls now have their own grab colliders.
 
 ## 0.2.6
 
@@ -40,12 +47,12 @@
 ## 0.2.5
 
 - Widened Balanced's pit and lowered the waiting cradle just below the loading walkway, with room for the platform's tilt and descent.
-- Solo Expiring now uses the three-carriage Baggage Tram. The center carriage boards cargo in solo and the entire train departs at zero.
+- Expiring has three carriages. The center carriage takes cargo in solo and the entire train departs at zero.
 
 ## 0.2.4
 
-- Built Chain Freight, Pneumatic Lift, Freight Cage, Baggage Tram, Bullion Iris, Suspended Cradle and Sight Glass as distinct bonus room machines.
-- Replaced Compact with Conveyor Chutes. Dock every drawer and activate the Switchback belt to extract their valuables.
+- Built distinct optional rooms for Weighted, Quantity, Weight Precision, Expiring, Gilded, Balanced and Value Precision.
+- Replaced Compact with Conveyor Chutes. Dock every drawer and activate the belt to extract their valuables.
 - Balanced now lowers into its pit with semibots contributing to the cradle's tilt. A qualifying dollar load can extract at any tilt.
 - Expiring now departs through a rail tunnel and ejects the heads of semibots caught aboard. A compatible Rivals bridge assigns and pays the carriages by crew.
 
@@ -65,10 +72,9 @@
 
 ## 0.2.0
 
-- Renamed Weighted Extract to More Extract Types. Existing settings follow the same plugin GUID.
 - Added per-type configuration and weighted replacement for quota, Quantity, Value Precision, Weight Precision, Gilded, Compact, Balanced and Expiring.
 - Retained the original mass-triggered rooms and optional Rivals Weighted payout.
 
 ## 0.1.0
 
-- Shipped Weighted Extract with standalone cargo elevators for Station, Museum and Academy, plus the optional Rivals crew payout bridge.
+- Built standalone cargo elevators for Station, Museum and Academy, plus the optional Rivals crew payout bridge.

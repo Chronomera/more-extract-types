@@ -2,6 +2,16 @@
 
 The build targets the pinned Windows Mono assembly for R.E.P.O. v0.5.4. Isolated game runs use BepInExPack 5.4.2305 and redirect stock save paths to test-only locations. Unity fixtures move actual stock valuables, observe the native extraction state and reconcile currency, total haul and completion. The local run folders contain the fixture results and Unity logs under `.local/more-extract-types-standard-test`.
 
+## Balanced recovery and crank (1.1.0)
+
+The isolated Unity fixture checks the platform and full-height cargo envelope at 32 heights and 24 directions of maximum tilt. It checks 71 points along the spiral ramp for continuous support and player clearance and verifies both landings. The pit contains no scripted damage trigger. Injected crank turns verify upward travel, increased resistance under load, braking on release, and no lift motion when turning backward.
+
+## Optional Rivals ownership
+
+An isolated Unity fixture exercised the six manual types with a simulated Rivals payout bridge. It checked that an unready or distant activation is ignored, the first valid activation wins, a failed reservation clears ownership, and another crew can retry. The Rivals ledger checks covered Weighted payout, independent Expiring carriage payout, and replication.
+
+A live two-client check is pending. For each manual type, load valuables with one crew and activate with the other. The activating crew should receive the full payout. Repeat with both crews pressing at once, then with the load withdrawn before commitment. For Conveyor Chutes, verify that either client can dock and pull a drawer and that both clients see the drawers travel at extraction. In Expiring, verify the carriage labels on both clients and the corresponding payouts at departure.
+
 ## Release cradle descent (1.0.0)
 
 The isolated runtime measures the pit trigger against the foundation, commits a $4,200 test load on the tilted cradle, and follows it to the unloading state. At the bottom, the native pit requests lethal player damage and loose-item destruction while sparing that committed load. The live 0.2.11 test log also recorded a bonus settlement worth $4,200 and the expected 4K credit.

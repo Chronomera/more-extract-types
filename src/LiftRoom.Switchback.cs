@@ -1,6 +1,4 @@
-using Photon.Pun;
 using UnityEngine;
-using UnityEngine.Events;
 
 namespace MoreExtractTypes;
 
@@ -16,7 +14,7 @@ internal sealed partial class LiftRoom
     private readonly List<ValuableItem> drawerContents = new(3);
     private readonly Collider[] drawerHits = new Collider[48];
     private PhysicsMaterial? drawerSlideMaterial;
-    private bool drawersLocked;
+    private int activeDrawerSlot = -1;
     private static readonly Vector3[] SwitchbackPath = [
         new(5.52f, 1.45f, -0.30f), new(6.14f, 1.45f, 0.28f), new(6.14f, 1.45f, 0.96f), new(5.52f, 1.45f, 1.57f),
         new(-5.49f, 1.45f, 1.57f), new(-6.09f, 1.45f, 2.17f), new(-6.09f, 1.45f, 3.05f), new(-5.49f, 1.45f, 3.66f),
@@ -25,8 +23,12 @@ internal sealed partial class LiftRoom
     internal int DockedDrawers => drawers.Count(drawer => drawer.Slot is not null);
     internal int TotalDrawers => drawers.Count;
     internal string? DrawerRejection { get; private set; }
+    internal int SeatedDrawerMask => drawerSlots.Select((slot, index) => slot.Drawer is null ? 0 : 1 << index).Sum();
+    internal int ReadyDrawerMask { get; private set; }
+    internal int CompletedDrawerMask { get; private set; }
+    internal int ProcessedDrawerMask { get; private set; }
 
-    private void BuildSwitchback(Material dark, Material paint, Material lens)
+    private void BuildSwitchback(Material dark, Material paint, Material lens, bool shared)
     {
         var steel = Material(new Color32(115, 69, 51, 255));
         var enamel = Material(new Color32(51, 65, 117, 255));
@@ -75,41 +77,22 @@ internal sealed partial class LiftRoom
                 Box(machinery, "Drawer slide rail", seat + new Vector3(side * 0.57f, 0.01f, 0.03f), new(0.06f, 0.08f, 0.86f), paint, false);
             }
             var indicator = Box(machinery, "Drawer seat indicator", seat + new Vector3(0, -0.15f, -0.50f), new(0.19f, 0.07f, 0.045f), lens, false);
-            drawerSlots.Add(new DrawerSlot(seat, indicator.GetComponent<Renderer>(), lens, green));
+            var controls = BuildDrawerControls(seat, steel, dark, grip, lens, green);
+            drawerSlots.Add(new DrawerSlot(seat, indicator.GetComponent<Renderer>(), lens, green, controls));
             Box(machinery, "Loading-side drawer stand", shelves[i] - new Vector3(0, shelves[i].y * 0.5f, 0),
                 new(1.52f, shelves[i].y, 1.05f), steel);
             var drawer = Node(machinery, "Removable freight drawer", shelves[i]);
             drawer.gameObject.SetActive(false);
             var body = drawer.gameObject.AddComponent<Rigidbody>();
             body.mass = 0.8f;
-            drawer.gameObject.AddComponent<PhotonView>();
-            drawer.gameObject.AddComponent<PhotonTransformView>();
-            DrawerPiece(drawer, "Drawer floor", new(0, 0.042f, 0), new(DrawerWidth, 0.084f, DrawerDepth), steel);
-            DrawerPiece(drawer, "Drawer face", new(0, 0.20f, -DrawerDepth * 0.5f), new(DrawerWidth, 0.40f, 0.07f), grip);
-            DrawerPiece(drawer, "Drawer back", new(0, 0.20f, DrawerDepth * 0.5f), new(DrawerWidth, 0.40f, 0.07f), steel);
+            GrabbablePiece(drawer, "Drawer floor", new(0, 0.042f, 0), new(DrawerWidth, 0.084f, DrawerDepth), steel);
+            GrabbablePiece(drawer, "Drawer face", new(0, 0.20f, -DrawerDepth * 0.5f), new(DrawerWidth, 0.40f, 0.07f), grip);
+            GrabbablePiece(drawer, "Drawer back", new(0, 0.20f, DrawerDepth * 0.5f), new(DrawerWidth, 0.40f, 0.07f), steel);
             foreach (var side in new[] { -1, 1 })
-                DrawerPiece(drawer, "Drawer runner", new(side * (DrawerWidth / 2f - 0.045f), 0.20f, 0), new(0.09f, 0.40f, DrawerDepth), steel);
-            DrawerPiece(drawer, "Drawer pull", new(0, 0.23f, -0.46f), new(0.43f, 0.095f, 0.13f), paint);
+                GrabbablePiece(drawer, "Drawer runner", new(side * (DrawerWidth / 2f - 0.045f), 0.20f, 0), new(0.09f, 0.40f, DrawerDepth), steel);
+            GrabbablePiece(drawer, "Drawer pull", new(0, 0.23f, -0.46f), new(0.43f, 0.095f, 0.13f), paint);
             SafeLoadArea(drawer, new Vector3(DrawerWidth - 0.08f, 0.77f, DrawerDepth - 0.06f), 0.08f);
-
-            // The stock grab grid reads the impact detector before attaching the beam.
-            var impacts = drawer.gameObject.AddComponent<PhysGrabObjectImpactDetector>();
-            impacts.destroyDisable = true;
-            impacts.playerHurtDisable = true;
-            impacts.particleDisable = true;
-            impacts.indestructibleBreakEffects = false;
-            // Stock prefabs deserialize these events. A component added at runtime needs its own instances.
-            impacts.onAllImpacts = new UnityEvent();
-            impacts.onImpactLight = new UnityEvent();
-            impacts.onImpactMedium = new UnityEvent();
-            impacts.onImpactHeavy = new UnityEvent();
-            impacts.onAllBreaks = new UnityEvent();
-            impacts.onBreakLight = new UnityEvent();
-            impacts.onBreakMedium = new UnityEvent();
-            impacts.onBreakHeavy = new UnityEvent();
-            impacts.onDestroy = new UnityEvent();
-            impacts.onHurtColliderHit = new UnityEvent();
-            var physical = drawer.gameObject.AddComponent<PhysGrabObject>();
+            var physical = AddGrabbable(drawer, shared);
             drawers.Add(new Drawer(drawer, body, physical, shelves[i]));
             drawer.gameObject.SetActive(true);
         }
@@ -118,22 +101,13 @@ internal sealed partial class LiftRoom
             Lamp(new(side * 4.25f, 2.85f, -4.47f), new Color(0.90f, 0.83f, 0.68f), 5.2f, machinery).intensity = 1.1f;
     }
 
-    private static void DrawerPiece(Transform drawer, string name, Vector3 at, Vector3 size, Material material)
-    {
-        var part = Box(drawer, name, at, size, material);
-        part.gameObject.tag = "Phys Grab Object";
-        var layer = LayerMask.NameToLayer("PhysGrabObject");
-        if (layer >= 0)
-            part.gameObject.layer = layer;
-        part.gameObject.AddComponent<PhysGrabObjectCollider>();
-    }
-
     internal void UpdateDrawers()
     {
         DrawerRejection = null;
+        InitializeDrawerRecipes();
         foreach (var drawer in drawers)
         {
-            if (!drawer.Physical || !drawer.Body)
+            if (!drawer.Physical || !drawer.Body || !drawer.Frame.gameObject.activeSelf)
                 continue;
             var holder = DrawerHolder(drawer);
             if (drawer.Slot is { } seated)
@@ -158,11 +132,13 @@ internal sealed partial class LiftRoom
             }
 
             var aim = holder ? DrawerGrabTarget(drawer, holder!) : at;
-            foreach (var slot in drawerSlots)
+            for (var slotIndex = 0; slotIndex < drawerSlots.Count; slotIndex++)
             {
+                var slot = drawerSlots[slotIndex];
                 var delta = at - slot.Position;
                 var target = aim - slot.Position;
-                if (slot.Drawer is not null || Mathf.Abs(delta.x) > 0.29f || delta.y is < -0.20f or > 0.36f ||
+                if ((AvailableDrawerMask & ~CompletedDrawerMask & (1 << slotIndex)) == 0 || slot.Drawer is not null ||
+                    Mathf.Abs(delta.x) > 0.29f || delta.y is < -0.20f or > 0.36f ||
                     delta.z is < -0.62f or > 0.15f || Mathf.Abs(target.x) > 0.34f || Mathf.Abs(target.y) > 0.39f ||
                     target.z < -0.24f || target.z < delta.z - 0.10f ||
                     Vector3.Dot(drawer.Body.rotation * Vector3.up, machinery.up) < 0.82f ||
@@ -177,6 +153,7 @@ internal sealed partial class LiftRoom
                 break;
             }
         }
+        RefreshDrawerReadiness();
     }
 
     private void SeatDrawer(Drawer drawer, DrawerSlot slot, PhysGrabber? holder)
@@ -204,12 +181,13 @@ internal sealed partial class LiftRoom
         drawer.PullHolder = holder;
         drawer.PullBaseline = holder ? Mathf.Min(slot.Position.z, DrawerGrabTarget(drawer, holder!).z) : slot.Position.z;
         slot.Drawer = drawer;
-        slot.Indicator.sharedMaterial = slot.Closed;
         effects.PlayOneShot(latch);
     }
 
     private void UpdateSeatedDrawer(Drawer drawer, DrawerSlot slot, PhysGrabber? holder)
     {
+        if (activeDrawerSlot >= 0 && drawerSlots[activeDrawerSlot] == slot)
+            return;
         if (!holder)
         {
             drawer.PullHolder = null;
@@ -224,10 +202,10 @@ internal sealed partial class LiftRoom
         if (!__1 || !__instance.grabbed || __instance.grabbedObjectTransform != __1.transform)
             return;
         var room = __1.GetComponentInParent<LiftRoom>();
-        if (!room || room.drawersLocked)
+        if (!room)
             return;
         var drawer = room.drawers.Find(value => value.Physical == __1);
-        if (drawer?.Slot is { } slot)
+        if (drawer?.Slot is { } slot && (room.activeDrawerSlot < 0 || room.drawerSlots[room.activeDrawerSlot] != slot))
             UnseatDrawer(drawer, slot);
     }
 
@@ -245,41 +223,47 @@ internal sealed partial class LiftRoom
     private static PhysGrabber? DrawerHolder(Drawer drawer)
     {
         var local = PhysGrabber.instance;
-        return Holds(local) ? local : drawer.Physical.playerGrabbing.FirstOrDefault(Holds);
-
-        bool Holds(PhysGrabber holder) => holder && holder.grabbed && holder.grabbedObjectTransform == drawer.Frame;
+        return local && local.grabbed && local.grabbedObjectTransform == drawer.Frame
+            ? local : drawer.Physical.playerGrabbing.FirstOrDefault(holder => holder && holder != local);
     }
 
     private Vector3 DrawerGrabTarget(Drawer drawer, PhysGrabber holder) =>
         machinery.InverseTransformPoint(holder.physGrabPointPullerPosition - drawer.Body.rotation * holder.localGrabPosition);
 
-    internal void LockDrawersForExtraction()
+    internal void StartDrawerShipment(int index)
     {
-        drawersLocked = true;
-        foreach (var slot in drawerSlots)
-        {
-            if (slot.Drawer is not { } drawer || !drawer.Physical)
-                continue;
-            DrawerHolder(drawer)?.OverrideGrabRelease(-1, 0.4f);
-            drawer.Body.constraints = drawer.FreeConstraints;
-        }
+        var slot = drawerSlots[index];
+        var drawer = slot.Drawer!;
+        activeDrawerSlot = index;
+        ReadyDrawerMask = 0;
+        DrawerHolder(drawer)?.OverrideGrabRelease(-1, 0.4f);
+        drawer.Body.constraints = drawer.FreeConstraints;
+        RefreshDrawerControls(SeatedDrawerMask);
     }
 
-    internal bool CollectDrawers(List<ValuableItem> shipment)
+    internal void FinishDrawerShipment()
     {
-        foreach (var slot in drawerSlots)
+        if (activeDrawerSlot < 0)
+            return;
+        var slot = drawerSlots[activeDrawerSlot];
+        CompletedDrawerMask |= 1 << activeDrawerSlot;
+        if (slot.Drawer is { } drawer)
         {
-            if (slot.Drawer is not { } drawer)
-                return false;
-            if (ReadDrawerContents(drawer) is { } rejection)
-            {
-                DrawerRejection = rejection;
-                return false;
-            }
-            foreach (var item in drawerContents)
-                if (!shipment.Contains(item))
-                    shipment.Add(item);
+            ProcessedDrawerMask |= 1 << drawers.IndexOf(drawer);
+            drawer.Slot = null;
+            drawer.Frame.gameObject.SetActive(false);
         }
+        slot.Drawer = null;
+        activeDrawerSlot = -1;
+        RefreshDrawerControls(SeatedDrawerMask);
+    }
+
+    internal bool TryReadReadyDrawer(int index, List<ValuableItem> shipment)
+    {
+        if (activeDrawerSlot >= 0 || !DrawerSocketAvailable(index) || drawerSlots[index].Drawer is not { } drawer ||
+            ReadDrawerContents(drawer) is not null || !MatchesDrawerRecipe(index))
+            return false;
+        shipment.AddRange(drawerContents);
         return true;
     }
 
@@ -322,16 +306,13 @@ internal sealed partial class LiftRoom
 
     private void MoveSwitchback(float progress)
     {
-        foreach (var slot in drawerSlots)
-        {
-            if (slot.Drawer is not { } drawer || !drawer.Physical)
-                continue;
-            drawer.Physical.OverrideKinematic(0.4f);
-            drawer.Physical.OverrideGrabDisable(0.4f);
-            drawer.Body.isKinematic = true;
-            drawer.Body.detectCollisions = false;
-            drawer.Body.position = machinery.TransformPoint(BeltPoint(slot.Position, progress));
-        }
+        if (activeDrawerSlot < 0 || drawerSlots[activeDrawerSlot] is not { Drawer: { } drawer } slot || !drawer.Physical)
+            return;
+        drawer.Physical.OverrideKinematic(0.4f);
+        drawer.Physical.OverrideGrabDisable(0.4f);
+        drawer.Body.isKinematic = true;
+        drawer.Body.detectCollisions = false;
+        drawer.Body.position = machinery.TransformPoint(BeltPoint(slot.Position, progress));
     }
 
     internal Vector3 CargoPosition(Vector3 origin, float progress)
@@ -384,12 +365,13 @@ internal sealed partial class LiftRoom
         internal RigidbodyConstraints FreeConstraints { get; set; }
     }
 
-    private sealed class DrawerSlot(Vector3 position, Renderer indicator, Material open, Material closed)
+    private sealed class DrawerSlot(Vector3 position, Renderer indicator, Material open, Material closed, DrawerControls controls)
     {
         internal Vector3 Position { get; } = position;
         internal Renderer Indicator { get; } = indicator;
         internal Material Open { get; } = open;
         internal Material Closed { get; } = closed;
+        internal DrawerControls Controls { get; } = controls;
         internal Drawer? Drawer { get; set; }
     }
 }

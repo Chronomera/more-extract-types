@@ -75,6 +75,112 @@ internal sealed class ExtractionSelection
 
 internal readonly record struct LoadSummary(int Count, float Mass, int Dollars, int Rejected = 0);
 
+internal readonly record struct RequirementProfile(int Level, float QuotaPerPoint, float Variation, bool Bonus)
+{
+    internal int LevelsAfterFirst => Math.Clamp(Level - 1, 0, 100);
+    internal float Roll => float.IsFinite(Variation) ? Math.Clamp(Variation, 0f, 1f) : 0.5f;
+    private float EstimatedQuota => Math.Min(40_000f, 9_000f + 1_000f * LevelsAfterFirst);
+    private bool QuotaKnown => float.IsFinite(QuotaPerPoint) && QuotaPerPoint > 0f;
+
+    internal float ValueBase(float bonusShare) => (QuotaKnown ? QuotaPerPoint : EstimatedQuota) * (Bonus ? bonusShare : 1f);
+
+    internal float MassBase(float startingMass, float growthPerLevel)
+    {
+        var growth = Math.Clamp(1f + growthPerLevel * LevelsAfterFirst, 1f, 3f);
+        var quotaScale = QuotaKnown && growthPerLevel > 0f
+            ? Math.Clamp(MathF.Pow(QuotaPerPoint / EstimatedQuota, 0.2f), 0.85f, 1.3f)
+            : 1f;
+        return startingMass * growth * quotaScale;
+    }
+
+    internal float Vary(float target, float fraction) => target * (1f + (2f * Roll - 1f) * fraction);
+
+    internal static float QuantityTarget(int level, int minimum, int maximum, float growth, float multiplier, float variationFactor)
+    {
+        maximum = Math.Max(minimum, maximum);
+        var progressed = Math.Min((minimum + Math.Max(0, level - 1) * growth) * multiplier, maximum);
+        return Math.Clamp(MathF.Ceiling(progressed * variationFactor), minimum, maximum);
+    }
+
+    internal float RewardFactor(float maximumBonus, bool shorterIsHarder = false)
+    {
+        var progression = Math.Clamp(LevelsAfterFirst / 9f, 0f, 1f);
+        var pressure = shorterIsHarder ? 1f - Roll : Roll;
+        return 1f + maximumBonus * (progression + pressure) * 0.5f;
+    }
+
+    internal static float PayoutMultiplier(float typeBase, float configuredFactor, float difficultyFactor) =>
+        Math.Clamp(typeBase * configuredFactor * difficultyFactor, 0f, 20f);
+}
+
+internal static class PrecisionAnchors
+{
+    private const int SampleLimit = 96;
+    private const int ShipmentLimit = 8;
+
+    internal static float? FindNear(ExtractionPlan plan, IReadOnlyList<LoadSummary> valuables)
+    {
+        if (plan.Kind is not (ExtractionKind.ValuePrecision or ExtractionKind.WeightPrecision))
+            return null;
+        var amounts = valuables.Select(valuable => plan.Kind == ExtractionKind.ValuePrecision ? valuable.Dollars : valuable.Mass)
+            .Where(amount => float.IsFinite(amount) && amount > 0f).OrderBy(amount => amount).ToArray();
+        if (amounts.Length == 0)
+            return null;
+        if (amounts.Length > SampleLimit)
+        {
+            var all = amounts;
+            amounts = Enumerable.Range(0, SampleLimit).Select(i => all[(int)((long)i * (all.Length - 1) / (SampleLimit - 1))]).ToArray();
+        }
+
+        var best = 0f;
+        var distance = float.PositiveInfinity;
+        void Consider(float amount)
+        {
+            var difference = Math.Abs(plan.Target - amount);
+            if (difference < distance)
+            {
+                distance = difference;
+                best = amount;
+            }
+        }
+
+        for (var i = 0; i < amounts.Length; i++)
+        {
+            Consider(amounts[i]);
+            for (var j = 0; j < i; j++)
+                Consider(amounts[i] + amounts[j]);
+        }
+
+        // Larger requests need actual shipments, even when no single valuable or pair comes close.
+        // Try a bounded greedy shipment from each sampled first item and never reuse an index.
+        for (var first = 0; first < amounts.Length; first++)
+        {
+            var combined = amounts[first];
+            var used = new HashSet<int> { first };
+            for (var count = 1; count < ShipmentLimit && combined < plan.Target; count++)
+            {
+                var next = -1;
+                var closest = float.PositiveInfinity;
+                for (var i = 0; i < amounts.Length; i++)
+                {
+                    var remaining = Math.Abs(plan.Target - combined - amounts[i]);
+                    if (remaining < closest && !used.Contains(i))
+                    {
+                        closest = remaining;
+                        next = i;
+                    }
+                }
+                if (next < 0)
+                    break;
+                combined += amounts[next];
+                used.Add(next);
+                Consider(combined);
+            }
+        }
+        return best;
+    }
+}
+
 internal readonly record struct ExtractionPlan(ExtractionKind Kind, float Target, float Minimum, float Maximum,
     float MinimumCondition, float PayoutMultiplier, float Deadline = 0f)
 {

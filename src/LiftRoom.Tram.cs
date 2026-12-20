@@ -98,7 +98,7 @@ internal sealed partial class LiftRoom
         MoveTram(0f);
     }
 
-    internal Vector3 CargoOffset(float distance) => tramRoot ? transform.right * TramDistance(distance) : transform.up * LocalLiftHeight(distance);
+    internal Vector3 CargoOffset(float distance) => tramRoot ? transform.right * TramDistance(distance) : transform.up * distance;
 
     private static float TramDistance(float elapsed) => TrackTravel * Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0.80f, Travel, elapsed));
 
