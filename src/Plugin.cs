@@ -1,4 +1,5 @@
 using BepInEx;
+using BepInEx.Bootstrap;
 using BepInEx.Configuration;
 using BepInEx.Logging;
 using HarmonyLib;
@@ -6,11 +7,14 @@ using UnityEngine;
 
 namespace MoreExtractTypes;
 
-[BepInPlugin(Id, "More Extract Types", "1.3.0")]
+[BepInPlugin(Id, "More Extract Types", "1.4.0")]
 [BepInDependency("repo.rivals", BepInDependency.DependencyFlags.SoftDependency)]
+[BepInDependency(ConfirmButtonId, BepInDependency.DependencyFlags.SoftDependency)]
 public sealed class Plugin : BaseUnityPlugin
 {
     public const string Id = "com.manaengine.weightedextract";
+    private const string ConfirmButtonId = "com.github.zehsteam.ExtractionPointConfirmButton";
+    internal static bool ConfirmButtonLoaded => Chainloader.PluginInfos.TryGetValue(ConfirmButtonId, out var plugin) && plugin.Instance;
     private static readonly Guid GameBuild = new("96f57d40-dcbf-47f6-9f2d-c2b21df972b3");
     private Harmony? patches;
     internal static ManualLogSource Log { get; private set; } = null!;

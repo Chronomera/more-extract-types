@@ -8,8 +8,10 @@ internal sealed partial class LiftRoom
     private readonly List<TramCar> tramCars = new();
     private Transform? tramRoot;
     private BaggagePassengerEjection? passengers;
-    private bool tramDeparting;
+    private bool tramPassengersCaptured;
     private const float TrackTravel = 15.8f;
+    private const float TramDoorClosure = 0.70f;
+    private const float TramExitPlane = 7.12f;
     // Leave room for the ends of two neighboring sliding doors when both carriages are open.
     private const float CarSpacing = 4.24f;
     private const int CarCount = 3;
@@ -71,7 +73,7 @@ internal sealed partial class LiftRoom
         // Rail corridors are shallow, capped alcoves. The room walls and returns keep them inaccessible.
         foreach (var side in new[] { -1, 1 })
         {
-            var end = side * 7.12f;
+            var end = side * TramExitPlane;
             Box(transform, "Rail tunnel darkness", new(end, 1.48f, DeckZ), new(0.09f, 3.08f, 3.72f), dark);
             Box(transform, "Rail tunnel head beam", new(side * 6.78f, 3.23f, DeckZ), new(0.93f, 0.42f, 4.20f), trim);
             foreach (var wall in new[] { -1, 1 })
@@ -114,22 +116,24 @@ internal sealed partial class LiftRoom
             return;
         PlayTramDeparture(elapsed);
         if (elapsed > 0f)
-            SetTramDoors(Mathf.Clamp01(elapsed / 0.70f));
+            SetTramDoors(Mathf.Clamp01(elapsed / TramDoorClosure));
         else if (LevelGenerator.Instance && LevelGenerator.Instance.Generated)
             OpenBoardingDoors(MissionClock.Elapsed);
         else
             SetTramDoors(0f);
         var move = TramDistance(elapsed);
-        if (move > 0f && !tramDeparting && passengers)
+        if (elapsed >= TramDoorClosure && !tramPassengersCaptured && passengers)
         {
             // Set the final door pose first, even if a frame skipped the end of the closing animation.
-            tramDeparting = true;
+            tramPassengersCaptured = true;
             var boarding = tramCars.Where(car => car.Active)
                 .Select(car => new BaggagePassengerEjection.Carriage(car.Frame,
-                    new Vector3(car.Safety.size.x, 2.82f, LoadSize.z))).ToArray();
-            passengers!.Begin(boarding, tramCars[0].Frame.position);
+                    new Vector3(car.Safety.size.x, 2.82f, LoadSize.z), (car.Width + 0.06f) * 0.5f)).ToArray();
+            passengers!.Begin(boarding);
         }
         tramRoot!.localPosition = new Vector3(move, 0, DeckZ);
+        if (passengers)
+            passengers!.Advance(move, TramExitPlane);
         foreach (var car in tramCars)
         {
             if (move > 0f)
@@ -140,7 +144,7 @@ internal sealed partial class LiftRoom
                         collider.enabled = false;
                     car.InTransit = true;
                 }
-                if (car.Frame.localPosition.x + move - car.Width * 0.5f > 7.12f)
+                if (car.Frame.localPosition.x + move - car.Width * 0.5f > TramExitPlane)
                     car.Frame.gameObject.SetActive(false);
             }
         }

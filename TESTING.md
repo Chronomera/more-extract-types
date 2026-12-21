@@ -2,7 +2,15 @@
 
 The build targets the pinned Windows Mono assembly for R.E.P.O. v0.5.4. Isolated game runs use BepInExPack 5.4.2305 and redirect stock save paths to test-only locations. Unity fixtures move actual stock valuables, observe the native extraction state and reconcile currency, total haul and completion. The local run folders contain the fixture results and Unity logs under `.local/more-extract-types-standard-test`.
 
-## Extraction recovery and shaft changes
+## Activation and machinery changes (1.4.0)
+
+- Two McJannek Station missions verified automatic activation and the real Zehs 1.2.0 add-on. All five goal-based rooms rejected invalid cargo, canceled when the load was removed, and committed valid cargo in the appropriate mode. Weighted counted the flat stock Arctic USB stick in both runs. Balanced and Expiring had no confirmation control, and Conveyor Chutes retained four Send controls.
+- A McJannek Station mission docked an Arctic Coffee Cup and Calculator together. The ready light survived a momentary displacement. Send rejected the displaced item while it was out of bounds. The fixture verified intentional pull-out and fresh grabs after the 0.4-second window.
+- In a Gilded run, the player reached 19.36 m above the deck, cleared the ceiling and open iris, and landed at 50 HP from 100 through ordinary impact damage. Committed cargo rose 27.13 m. Loose cargo peaked at 32.95 m.
+- Five Expiring cases verified live ejection from the leading and center carriages at their own tunnel crossings, intact ejection of a preloaded head, safe exit before departure, and exclusion of an inactive car.
+- Unity played the three-pulse warnings across all eight custom rooms and verified cancellation, rearming, immediate completion, distinct mechanism cues, and reduced Conveyor motor gain. In-mission listening and live multi-client Rivals testing remain pending.
+
+## Extraction recovery and shaft changes (1.3.0)
 
 - Isolated solo runs verified revival with a native death head in all eight optional extractors. Weighted also killed and revived a live occupant during a shipment. The revival fixture checked 1 HP, the head reset, and protected payout and progression. The mandatory extractors continue to use the native head-recovery step on a successful extraction.
 - Expiring passed three native cases. A rider could leave while the doors closed, a rider who remained died only after closure and revived at the rear before losing the mission, and a head already on board revived at the same apron.

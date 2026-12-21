@@ -10,6 +10,7 @@ internal sealed partial class LiftRoom
     private const float DrawerSlotY = 1.48f;
     private const float DrawerSlotZ = 5.72f;
     private const float DrawerPullDistance = 0.16f;
+    private const float DrawerDockGrace = 0.40f;
     private const float DockClosureClosed = 0.471f;
     private const float DockClosureOpen = 0.733f;
     private readonly List<Drawer> drawers = new();
@@ -117,14 +118,14 @@ internal sealed partial class LiftRoom
                     DrawerRejection ??= rejection;
                     break;
                 }
-                SeatDrawer(drawer, slot, holder);
+                SeatDrawer(drawer, slot, MatchesDrawerRecipe(slotIndex));
                 break;
             }
         }
         RefreshDrawerReadiness();
     }
 
-    private void SeatDrawer(Drawer drawer, DrawerSlot slot, PhysGrabber? holder)
+    private void SeatDrawer(Drawer drawer, DrawerSlot slot, bool readyOnDock)
     {
         var from = new Pose(drawer.Body.position, drawer.Body.rotation);
         var to = new Pose(machinery.TransformPoint(slot.Position), machinery.rotation);
@@ -146,8 +147,9 @@ internal sealed partial class LiftRoom
         drawer.Body.constraints = RigidbodyConstraints.FreezeAll;
         drawer.Physical.Teleport(to.position, to.rotation);
         drawer.Slot = slot;
-        drawer.PullHolder = holder;
-        drawer.PullBaseline = holder ? Mathf.Min(slot.Position.z, DrawerGrabTarget(drawer, holder!).z) : slot.Position.z;
+        drawer.DockSettlesAt = Time.fixedTime + DrawerDockGrace;
+        drawer.ReadyOnDock = readyOnDock;
+        drawer.PullHolder = null;
         slot.Drawer = drawer;
         SetDockClosure(slot, true);
         PlayDrawerHandling(slot.Position, seated: true);
@@ -155,14 +157,22 @@ internal sealed partial class LiftRoom
 
     private void UpdateSeatedDrawer(Drawer drawer, DrawerSlot slot, PhysGrabber? holder)
     {
-        if (activeDrawerSlot >= 0 && drawerSlots[activeDrawerSlot] == slot)
+        if (drawer.IsSettling || (activeDrawerSlot >= 0 && drawerSlots[activeDrawerSlot] == slot))
             return;
         if (!holder)
         {
             drawer.PullHolder = null;
             return;
         }
-        if (drawer.PullHolder != holder || DrawerGrabTarget(drawer, holder!).z <= drawer.PullBaseline - DrawerPullDistance)
+        var target = DrawerGrabTarget(drawer, holder!).z;
+        if (drawer.PullHolder != holder)
+        {
+            // Teleporting the drawer can leave the beam behind its new seat. Measure a fresh pull after settling.
+            drawer.PullHolder = holder;
+            drawer.PullBaseline = Mathf.Min(slot.Position.z, target);
+            return;
+        }
+        if (target <= drawer.PullBaseline - DrawerPullDistance)
             UnseatDrawer(drawer, slot);
     }
 
@@ -174,7 +184,8 @@ internal sealed partial class LiftRoom
         if (!room)
             return;
         var drawer = room.drawers.Find(value => value.Physical == __1);
-        if (drawer?.Slot is { } slot && (room.activeDrawerSlot < 0 || room.drawerSlots[room.activeDrawerSlot] != slot))
+        if (drawer?.Slot is { } slot && !drawer.IsSettling &&
+            (room.activeDrawerSlot < 0 || room.drawerSlots[room.activeDrawerSlot] != slot))
             room.UnseatDrawer(drawer, slot);
     }
 
@@ -284,6 +295,9 @@ internal sealed partial class LiftRoom
         internal Transform[] Hinges { get; } = hinges;
         internal DrawerSlot? Slot { get; set; }
         internal DrawerSlot? LastReleased { get; set; }
+        internal float DockSettlesAt { get; set; }
+        internal bool IsSettling => Time.fixedTime < DockSettlesAt;
+        internal bool ReadyOnDock { get; set; }
         internal PhysGrabber? PullHolder { get; set; }
         internal float PullBaseline { get; set; }
         internal RigidbodyConstraints FreeConstraints { get; set; }

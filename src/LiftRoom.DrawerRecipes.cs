@@ -269,6 +269,13 @@ internal sealed partial class LiftRoom
                 continue;
             if (drawerSlots[index].Drawer is not { } drawer)
                 continue;
+            if (drawer.IsSettling)
+            {
+                // Keep the pre-snap indication while the cargo settles. Sending still reads the live load.
+                if (drawer.ReadyOnDock)
+                    ReadyDrawerMask |= 1 << index;
+                continue;
+            }
             if (ReadDrawerContents(drawer) is { } rejection)
                 DrawerRejection ??= rejection;
             else if (MatchesDrawerRecipe(index))

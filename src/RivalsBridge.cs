@@ -65,12 +65,15 @@ internal sealed class RivalsLiftNetwork : MonoBehaviour, IPunInstantiateMagicCal
     private const string PrefabPrefix = "WeightedExtract/Room/";
     private const string TramPrefix = "WeightedExtract/Tram/";
     private const string ManualPrefix = "MoreExtractTypes/Manual/";
+    private const string ConfirmPrefix = "MoreExtractTypes/Confirm/";
     private const string SupportsLift = "weightedExtractProtocol";
     private const string SupportsTram = "expiringTramProtocol";
     private const string SupportsManual = "manualExtractProtocol";
     private const string SupportsSettlement = "weightedExtractSettlementProtocol";
-    private const int Protocol = 3;
-    private const int ManualProtocol = 3;
+    private const string SupportsConfirmation = "moreExtractTypesConfirmButton";
+    private const int Protocol = 4;
+    private const int TramProtocol = 4;
+    private const int ManualProtocol = 4;
     private static readonly AccessTools.FieldRef<PlayerAvatar, bool> Dead = AccessTools.FieldRefAccess<PlayerAvatar, bool>("deadSet");
     private static readonly AccessTools.FieldRef<PlayerAvatar, bool> Disabled = AccessTools.FieldRefAccess<PlayerAvatar, bool>("isDisabled");
     private static Room? advertisedRoom;
@@ -92,8 +95,9 @@ internal sealed class RivalsLiftNetwork : MonoBehaviour, IPunInstantiateMagicCal
         if (PhotonNetwork.LocalPlayer.SetCustomProperties(new Hashtable
         {
             [SupportsLift] = Protocol,
-            [SupportsTram] = RivalsBridge.TramAvailable ? Protocol : 0,
+            [SupportsTram] = RivalsBridge.TramAvailable ? TramProtocol : 0,
             [SupportsManual] = ManualProtocol,
+            [SupportsConfirmation] = Plugin.ConfirmButtonLoaded ? 1 : 0,
             [ExtractionRevival.CapabilityKey] = ExtractionRevival.Protocol,
             [SupportsSettlement] = RivalsBridge.SettlementAvailable ? RivalsBridge.SettlementProtocol : 0
         }))
@@ -110,9 +114,9 @@ internal sealed class RivalsLiftNetwork : MonoBehaviour, IPunInstantiateMagicCal
     internal static bool Supports(ExtractionKind kind) => kind switch
     {
         ExtractionKind.Weighted => true,
-        ExtractionKind.Expiring => RivalsBridge.TramAvailable && AllSupport(SupportsTram),
+        ExtractionKind.Expiring => RivalsBridge.TramAvailable && AllSupport(SupportsTram, TramProtocol),
         ExtractionKind.ConveyorChutes => ScaledSettlement && AllSupport(SupportsManual, ManualProtocol),
-        _ => IsManual(kind) && AllSupport(SupportsManual, ManualProtocol)
+        _ => HasVariantTuning(kind) && AllSupport(SupportsManual, ManualProtocol)
     };
 
     internal static bool ScaledSettlement => RivalsBridge.SettlementAvailable && PhotonNetwork.CurrentRoom is not null &&
@@ -121,14 +125,15 @@ internal sealed class RivalsLiftNetwork : MonoBehaviour, IPunInstantiateMagicCal
     private static bool AllSupport(string key, int version = Protocol) =>
         PhotonNetwork.CurrentRoom.Players.Values.All(player => !player.IsInactive && player.CustomProperties[key] is int protocol && protocol == version);
 
-    private static bool IsManual(ExtractionKind kind) => kind is ExtractionKind.Quantity or ExtractionKind.ValuePrecision or
+    private static bool HasVariantTuning(ExtractionKind kind) => kind is ExtractionKind.Quantity or ExtractionKind.ValuePrecision or
         ExtractionKind.WeightPrecision or ExtractionKind.Gilded or ExtractionKind.ConveyorChutes or ExtractionKind.Balanced;
 
     internal static GameObject Spawn(TileLook look, ExtractionPlan plan, Vector3 center, Quaternion rotation,
         Vector3 parentPosition, int side, int column, int row)
     {
         var region = (int)look.Region;
-        var prefab = plan.Kind switch
+        var confirm = ExtractionPlan.HasConfirmableGoal(plan.Kind) && AllSupport(SupportsConfirmation, 1);
+        var prefab = confirm ? ConfirmPrefix + region + "/" + (int)plan.Kind : plan.Kind switch
         {
             ExtractionKind.Weighted => PrefabPrefix + region,
             ExtractionKind.Expiring => TramPrefix + region,
@@ -150,26 +155,29 @@ internal sealed class RivalsLiftNetwork : MonoBehaviour, IPunInstantiateMagicCal
     internal static bool CreatePrefab(string __0, Vector3 __1, Quaternion __2, ref GameObject __result)
     {
         var tram = __0.StartsWith(TramPrefix, StringComparison.Ordinal);
-        var manual = __0.StartsWith(ManualPrefix, StringComparison.Ordinal);
-        if (!tram && !manual && !__0.StartsWith(PrefabPrefix, StringComparison.Ordinal))
+        var variant = __0.StartsWith(ManualPrefix, StringComparison.Ordinal);
+        var confirm = __0.StartsWith(ConfirmPrefix, StringComparison.Ordinal);
+        if (!tram && !variant && !confirm && !__0.StartsWith(PrefabPrefix, StringComparison.Ordinal))
             return true;
         if (!RivalsBridge.Available || !RivalsBridge.InMission || (tram && !RivalsBridge.TramAvailable))
             return false;
 
-        var suffix = __0.Substring(manual ? ManualPrefix.Length : tram ? TramPrefix.Length : PrefabPrefix.Length);
+        var prefix = confirm ? ConfirmPrefix : variant ? ManualPrefix : tram ? TramPrefix : PrefabPrefix;
+        var suffix = __0.Substring(prefix.Length);
         var kind = tram ? ExtractionKind.Expiring : ExtractionKind.Weighted;
-        if (manual)
+        if (variant || confirm)
         {
             var separator = suffix.IndexOf('/');
             if (separator < 0 || !int.TryParse(suffix.Substring(separator + 1), NumberStyles.None, CultureInfo.InvariantCulture, out var type) ||
-                !IsManual(kind = (ExtractionKind)type))
+                !(confirm ? ExtractionPlan.HasConfirmableGoal((ExtractionKind)type) : HasVariantTuning((ExtractionKind)type)))
                 return false;
+            kind = (ExtractionKind)type;
             suffix = suffix.Substring(0, separator);
         }
         if (!int.TryParse(suffix, NumberStyles.None, CultureInfo.InvariantCulture, out var region) ||
             !TileLook.TryGet((Region)region, out var look))
             return false;
-        __result = Placement.CreateNetworkRoom(LevelGenerator.Instance, look, __1, __2, kind);
+        __result = Placement.CreateNetworkRoom(LevelGenerator.Instance, look, __1, __2, kind, confirm);
         return false;
     }
 
@@ -188,9 +196,9 @@ internal sealed class RivalsLiftNetwork : MonoBehaviour, IPunInstantiateMagicCal
         }
         if (data is not [object requirement, Vector3 parent, int side, int column, int row] || side is < 0 or > 3)
             return;
-        if (IsManual(lift.Kind))
+        if (HasVariantTuning(lift.Kind))
         {
-            if (requirement is not float[] { Length: 4 } values || !lift.SetNetworkManual(values))
+            if (requirement is not float[] { Length: 4 } values || !lift.SetNetworkRequirement(values))
                 return;
         }
         else
@@ -241,7 +249,7 @@ internal sealed class RivalsLiftNetwork : MonoBehaviour, IPunInstantiateMagicCal
             stream.SendNext(snapshot.Message);
             stream.SendNext(snapshot.Views);
             stream.SendNext(snapshot.Positions);
-            if (IsManual(lift.Kind))
+            if (HasVariantTuning(lift.Kind) || lift.UsesConfirmation)
             {
                 var controls = lift.ManualSnapshot;
                 stream.SendNext(controls.Ready);
@@ -272,7 +280,7 @@ internal sealed class RivalsLiftNetwork : MonoBehaviour, IPunInstantiateMagicCal
             if (info.Sender is not { IsMasterClient: true })
                 return;
             lift.ApplySnapshot(snapshot);
-            if (IsManual(lift.Kind))
+            if (HasVariantTuning(lift.Kind) || lift.UsesConfirmation)
                 lift.ApplyManualSnapshot(new ManualExtractSnapshot((bool)stream.ReceiveNext(), (int)stream.ReceiveNext(),
                     (float)stream.ReceiveNext(), (float)stream.ReceiveNext(), (float)stream.ReceiveNext(),
                     (Quaternion)stream.ReceiveNext(), (float)stream.ReceiveNext()));

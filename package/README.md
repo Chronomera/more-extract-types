@@ -14,15 +14,17 @@ Optional rooms use the map's wall, floor and ceiling materials, with regional ar
 | Gilded | Reach the dollar target with valuables in good condition and remove any rejected cargo. The bonus extractor pulls cargo off its stationary deck and up the shaft. Suction can pull a tumbling semibot in from the surrounding floor. The fall back down can deal damage. The iris waits for the shaft to clear. |
 | Conveyor Chutes | The first door opening or entry into a doorless room assigns pairs of small valuable types found on the map. Put one of each pictured item into a wooden drawer. Any matching copy counts. Dock the drawer fully inside the cabinet and grab its green **Send** button. The trapdoors release the two items one at a time onto the belt behind the inspection windows. The drawer stays seated and can be pulled out after shipment. Each drawer pays separately. |
 | Balanced | Grab the wheel and crank clockwise to raise the tilting platform, even when empty. Weight pulls it back down if you let go or your grip cannot overcome the load. Cargo pays when it reaches the top and meets the dollar target. The pit has a spiral recovery ramp, and falling valuables take normal impact damage. |
-| Expiring | Load valuables before the countdown ends. In solo, use the open center carriage. All three carriages depart automatically, even if empty. Riders still aboard when the doors fully close are killed. They can revive on the rear apron as the tram departs. Any head that cannot be revived is ejected onto the apron. |
+| Expiring | Load valuables before the countdown ends. In solo, use the open center carriage. All three carriages depart automatically, even if empty. Closed carriages carry any remaining riders to the departure tunnel. As each carriage reaches the wall, it throws its riders back into the room, killing them on ejection. Loaded heads are also thrown back into the room for recovery. |
 
-Aim at a green button and use your normal **Grab** input to activate it with the beam. **Interact** also works on custom buttons. Weighted launches after its load settles, Balanced uses the crank, and Expiring leaves at its deadline by default. Bonus payouts use the cargo's current dollar value, the extraction's reward multiplier, and stock whole-thousand credit. Bonus rooms pay into the run balance independently of the mandatory quota.
+Weighted, Quantity, both Precision variants, and Gilded start automatically once a qualifying load settles. Keep the load in place until the warning finishes. Balanced uses its crank, and Expiring leaves at its deadline. To send a Conveyor Chutes drawer, aim at its green button and use your normal **Grab** input. **Interact** also works on custom buttons. Bonus payouts use the cargo's current dollar value, the extraction's reward multiplier, and stock whole-thousand credit. Bonus rooms pay into the run balance independently of the mandatory quota.
+
+With Zehs's [ExtractionPointConfirmButton](https://thunderstore.io/c/repo/p/Zehs/ExtractionPointConfirmButton/), the five goal-based bonus rooms add a **Confirm** control for a qualifying load. In a shared Rivals mission, every player needs the add-on to enable confirmation. The confirming player's crew owns the shipment. For automatic activation, the crew that qualified the load owns it.
 
 Numeric requirements vary per extractor and progress with the map quota and run level. Precision can anchor to feasible shipments from the generated loot. Type and difficulty affect payout. Conveyor Chutes starts at a 5× reward before difficulty and config adjustments. Weighted and Standard Quota start at 1×.
 
 Custom loading surfaces use stock extraction impact protection. On Expiring it applies inside active carriages, and on Conveyor Chutes it applies inside the drawers. Frog valuables stay quiet while resting on these loading surfaces or being carried away for payout.
 
-An extraction can revive a dead semibot during its normal cycle. Load a head with the valuables, place it in an active Expiring carriage, or use the head recovery tray beside the Conveyor Chutes slots. Heads do not contribute to requirements or payouts. A semibot killed by the extraction machinery is also eligible to revive during that shipment. Gilded revives inside the shaft after the airflow stops.
+Load a head with valuables to revive a dead semibot during a normal extraction cycle, or use the head recovery tray beside the Conveyor Chutes slots. Heads do not contribute to requirements or payouts. Most extraction machinery can also revive a semibot killed during that shipment. Gilded revives inside the shaft after the airflow stops. Recover heads thrown out by Expiring and take them to another extraction point.
 
 In **StandardOnly** and **All** mode, solo mandatory points can use the Quantity, Precision and Gilded rules on their native machinery when a feasible load exists. Activate the stock button and meet both the variant requirement and the point's monetary share. Layout restrictions, event levels and runs with insufficient eligible loot fall back to the stock quota.
 
@@ -46,7 +48,7 @@ The game generates its settings in `BepInEx/config/com.manaengine.weightedextrac
 - Each custom type has its own section and supports `Enabled`, `SpawnWeight`, per-category permissions, a one-based level range, an instance cap and multipliers. Zero spawn weight removes the type from the draw. `-1` means unlimited for maximum level and instance caps. An empty pool skips the optional room or keeps the ordinary mandatory point.
 - `[Requirements]` sets `TargetVarianceFraction`, `MassGrowthPerLevel`, `BonusQuotaShare` and `DifficultyPayoutBonus`. Each type's `PayoutMultiplier` scales its built-in reward. The default `1` uses the built-in reward and difficulty, while `0` disables direct payout for that type.
 - `[Placement] ChancePercent` controls the chance of looking for a bonus room. For eligible maps outside the four native themes, `GlobalDefault` can use `Station`, `Museum`, `Academy`, or `Manor`. Its default is `None`.
-- `[Expiring]` sets departure bounds in seconds, scaling, warning lead, optional solo early activation and the remote countdown. The countdown begins when level generation finishes. The tram carries loose valuables fully inside the carriage.
+- `[Expiring]` sets departure bounds in seconds, scaling, warning lead and the remote countdown. The countdown begins when level generation finishes. The tram carries loose valuables fully inside the carriage.
 
 | Section | Type-specific settings |
 | --- | --- |
@@ -56,7 +58,7 @@ The game generates its settings in `BepInEx/config/com.manaengine.weightedextrac
 | `Gilded` | `MinimumConditionPercentage` is the required ratio of current to original item value. `RequiredValueMultiplier` adjusts the dollar target. |
 | `ConveyorChutes` | Configure eligibility, spawn weight, and the per-drawer reward. Slots without an available pair stay closed. |
 | `Balanced` | `MaximumTiltAngle`, `TiltSensitivity`, `TiltResponseSpeed`, `TiltDamping` and `RequiredValueMultiplier` tune the cradle. `IncludeNonValuableWeight` lets equipment and movable props affect tilt. Semibots always contribute. |
-| `Expiring` | `MinimumDepartureTime`, `MaximumDepartureTime`, `DepartureTimeScaling`, `WarningTime`, `AllowManualActivation` and `ShowRemoteCountdown` control the deadline and its presentation. |
+| `Expiring` | `MinimumDepartureTime`, `MaximumDepartureTime`, `DepartureTimeScaling`, `WarningTime` and `ShowRemoteCountdown` control the deadline and its presentation. |
 
 For bonus-only variety, use `BonusOnly` and leave the individual types enabled. For variety across both categories, use `All`. To force Quantity for testing, set `All`, `CustomExtractionChance = 100`, `AllowStandardQuota = false`, and disable every custom type except Quantity. Leave Quantity eligible in both categories and use `AllowDuplicateTypes = true`.
 
@@ -71,7 +73,7 @@ Press **F6** at the menu or during a mission to arm the next solo mission. Press
 
 ## Multiplayer
 
-Rivals can draw optional types supported by every player in the session. The first crew to activate a shared extract owns its payout. For Weighted that is the crew whose delivery reaches its mass target. For Balanced it is the crew that starts the lift by cranking. The crew that sends the first Conveyor Chutes drawer owns the remaining slots and their payouts.
+Rivals can draw optional types supported by every player in the session. The first crew to activate a shared extract owns its payout. For the automatic goal-based rooms, that is the crew whose delivery qualifies the load. For Balanced it is the crew that starts the lift by cranking. The crew that sends the first Conveyor Chutes drawer owns the remaining slots and their payouts.
 
 Use the same More Extract Types version on every client for shared bonus rooms. Conveyor Chutes and scaled shared payouts also require Rivals 0.1.43 or later on every client. [Rivals on Thunderstore](https://thunderstore.io/c/repo/p/Mana_Engine/Rivals/)
 

@@ -184,6 +184,9 @@ internal static class PrecisionAnchors
 internal readonly record struct ExtractionPlan(ExtractionKind Kind, float Target, float Minimum, float Maximum,
     float MinimumCondition, float PayoutMultiplier, float Deadline = 0f)
 {
+    internal static bool HasConfirmableGoal(ExtractionKind kind) => kind is ExtractionKind.Weighted or ExtractionKind.Quantity or
+        ExtractionKind.ValuePrecision or ExtractionKind.WeightPrecision or ExtractionKind.Gilded;
+
     private bool Precision => Kind is ExtractionKind.ValuePrecision or ExtractionKind.WeightPrecision;
 
     internal float Measure(LoadSummary load) => Kind switch

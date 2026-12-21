@@ -5,6 +5,7 @@ namespace MoreExtractTypes;
 internal sealed partial class LiftRoom
 {
     private const int CrankTeeth = 30;
+    private const int RecordedSampleRate = 24_000;
     private AudioClip[] crankRatchet = [];
     private AudioClip[] crankChain = [];
     private int crankTooth;
@@ -12,7 +13,8 @@ internal sealed partial class LiftRoom
     private float driveTarget;
     private bool driveFollowsSuction;
     private AudioClip? arrival;
-    private AudioSource? alarm;
+    private AudioSource alarm = null!;
+    private AudioSource engagement = null!;
     private AudioSource? controlAudio;
     private AudioClip? buttonClick;
     private AudioClip? relay;
@@ -31,6 +33,7 @@ internal sealed partial class LiftRoom
         if (kind == ExtractionKind.Balanced)
         {
             AddCrankAudio();
+            AddWarningAudio(kind);
             return;
         }
 
@@ -40,7 +43,7 @@ internal sealed partial class LiftRoom
             ExtractionKind.ValuePrecision => new("ValueEngage", "ValueMotion", "ValueSet", "WeightLatch", 0.27f),
             ExtractionKind.WeightPrecision => new("WeightEngage", "WeightMotion", "WeightLatch", "WeightLatch", 0.40f),
             ExtractionKind.Gilded => new("GildedOpen", "GildedMotion", null, "GildedClose", 0.60f),
-            ExtractionKind.ConveyorChutes => new("Relay", "ConveyorMotion", "ConveyorFinish", null, 0.39f),
+            ExtractionKind.ConveyorChutes => new("Relay", "ConveyorMotion", "ConveyorFinish", null, 0.18f),
             ExtractionKind.Expiring => new("ExpiringSignal", "ExpiringMotion", null, "ExpiringDoor", 0.48f),
             _ => new("WeightedEngage", "WeightedMotion", "WeightedSettle", "WeightLatch", 0.44f)
         };
@@ -90,11 +93,7 @@ internal sealed partial class LiftRoom
         }
         if (tram)
             tramBoarding = LoadRecordedClip("Machines", "ExpiringOpen");
-        if (kind is ExtractionKind.Weighted or ExtractionKind.Gilded)
-        {
-            alarm = CreateMachineSource(transform, "Extraction warning bell", new Vector3(0, 2.4f, -2.6f), 0.38f, 2.1f, 21f);
-            alarm.clip = LoadRecordedClip("Machines", "Caution");
-        }
+        AddWarningAudio(kind);
     }
 
     private void AddCrankAudio()
@@ -109,7 +108,47 @@ internal sealed partial class LiftRoom
         AudioClip Balanced(string name) => LoadRecordedClip("Balanced", name);
     }
 
-    private AudioClip LoadRecordedClip(string collection, string name)
+    private void AddWarningAudio(ExtractionKind kind)
+    {
+        var at = kind switch
+        {
+            ExtractionKind.ConveyorChutes => new Vector3(0f, 2.35f, DrawerSlotZ - 2f),
+            ExtractionKind.Expiring => new Vector3(0f, 2.45f, DeckZ - 2.1f),
+            _ => new Vector3(0f, 2.4f, -2.6f)
+        };
+        alarm = CreateMachineSource(transform, "Extraction safety warning", at, 0.65f, 3.2f, 22f);
+        alarm.clip = BuildWarningClip(kind);
+        engagement = CreateMachineSource(effects.transform, "Extraction mechanism engage", Vector3.zero,
+            effects.volume * 0.74f, effects.minDistance, effects.maxDistance);
+        engagement.clip = warning;
+    }
+
+    private AudioClip BuildWarningClip(ExtractionKind kind)
+    {
+        var spacing = kind switch
+        {
+            ExtractionKind.Expiring => 0.90f,
+            ExtractionKind.Balanced or ExtractionKind.ConveyorChutes => 0.33f,
+            _ => 0.39f
+        };
+        var recorded = ReadRecordedSamples("Machines", "Caution");
+        var pulseStart = Mathf.RoundToInt(0.09f * RecordedSampleRate);
+        var pulseLength = Mathf.RoundToInt(0.255f * RecordedSampleRate);
+        var step = Mathf.RoundToInt(spacing * RecordedSampleRate);
+        var samples = new float[2 * step + pulseLength];
+        for (var frame = 0; frame < pulseLength; frame++)
+        {
+            var attack = frame / (0.012f * RecordedSampleRate);
+            var release = (pulseLength - 1 - frame) / (0.070f * RecordedSampleRate);
+            var sample = recorded[pulseStart + frame] * Mathf.Min(1f, Mathf.Min(attack, release));
+            samples[frame] = sample;
+            samples[step + frame] = sample * 0.92f;
+            samples[2 * step + frame] = sample * 0.96f;
+        }
+        return CreateAudioClip("Extraction caution pulses", samples);
+    }
+
+    private static float[] ReadRecordedSamples(string collection, string name)
     {
         // The edited recordings are mono, signed 16-bit little-endian PCM at 24 kHz.
         using var stream = typeof(LiftRoom).Assembly.GetManifestResourceStream($"MoreExtractTypes.{collection}.{name}.pcm")
@@ -118,7 +157,15 @@ internal sealed partial class LiftRoom
         var samples = new float[(int)stream.Length / sizeof(short)];
         for (var i = 0; i < samples.Length; i++)
             samples[i] = reader.ReadInt16() / 32768f;
-        var clip = AudioClip.Create($"{collection} {name}", samples.Length, 1, 24_000, false);
+        return samples;
+    }
+
+    private AudioClip LoadRecordedClip(string collection, string name) =>
+        CreateAudioClip($"{collection} {name}", ReadRecordedSamples(collection, name));
+
+    private AudioClip CreateAudioClip(string name, float[] samples)
+    {
+        var clip = AudioClip.Create(name, samples.Length, 1, RecordedSampleRate, false);
         clip.SetData(samples, 0);
         clips.Add(clip);
         return clip;
@@ -126,18 +173,18 @@ internal sealed partial class LiftRoom
 
     internal void BeginWarning()
     {
-        effects.PlayOneShot(warning);
-        if (alarm)
-            alarm!.Play();
+        if (alarm.isPlaying)
+            return;
+        alarm.Play();
+        engagement.PlayDelayed(0.08f);
     }
 
     internal void CancelWarning()
     {
-        if (alarm)
-            alarm!.Stop();
-        effects.Stop();
+        alarm.Stop();
+        engagement.Stop();
         if (relay)
-            effects.PlayOneShot(relay);
+            effects.PlayOneShot(relay, 0.36f);
     }
 
     internal void MotionEnded()

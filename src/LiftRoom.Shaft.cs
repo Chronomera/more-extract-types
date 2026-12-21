@@ -9,9 +9,9 @@ internal sealed partial class LiftRoom
     private const float MeterChannelDepth = 0.98f;
     private const float HatchContactBase = HatchPlane - 0.24f;
     private const float FreightShaftTop = 14.20f;
-    private const float GildedShaftTop = 16.35f;
+    private const float GildedShaftTop = 35.70f;
     private const float FreightRise = 8.65f;
-    private const float GildedRise = 10.85f;
+    private const float GildedRise = 27.125f;
     private const float BalancedRise = 10.60f;
 
     private readonly List<HingedShaftLeaf> shaftHinges = new();

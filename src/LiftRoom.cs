@@ -272,19 +272,10 @@ internal sealed partial class LiftRoom : MonoBehaviour
                 readout.overflowMode = TextOverflowModes.Ellipsis;
         }
         readout.color = new Color(0.76f, 0.91f, 0.31f);
-        if (!manual || chutes || kind == ExtractionKind.Balanced)
+        if (!manual || !ExtractionPlan.HasConfirmableGoal(kind))
             return;
 
-        Transform panel;
-        if (tram)
-        {
-            var buttonPosition = new Vector3(2.22f, 1.06f, position.z - 0.70f);
-            panel = Node(machinery, "Manual activation controls", buttonPosition);
-            Box(machinery, "Control post", new(buttonPosition.x, buttonPosition.y * 0.5f, buttonPosition.z),
-                new(0.22f, buttonPosition.y, 0.22f), surround, false);
-        }
-        else
-            panel = Node(housing, "Manual activation controls", new(0f, -0.93f, -0.12f));
+        var panel = Node(housing, "Manual activation controls", new(0f, -0.93f, -0.12f));
         const float panelWidth = 0.98f;
         Box(panel, "Control housing", Vector3.zero, new(panelWidth, 0.34f, 0.17f), surround, false);
         controlLight = Material(new Color32(104, 72, 23, 255), true);
@@ -293,7 +284,7 @@ internal sealed partial class LiftRoom : MonoBehaviour
         ExtractionButton.Add(controlButton);
         var prompt = Text(panel, "Native interaction", new(0f, 0f, -0.157f), new(panelWidth - 0.08f, 0.25f), 2.2f);
         prompt.color = new Color(0.93f, 0.92f, 0.78f);
-        prompt.text = "ACTIVATE";
+        prompt.text = "CONFIRM";
     }
 
     private static TextMeshPro Text(Transform parent, string name, Vector3 position, Vector2 size, float fontSize)

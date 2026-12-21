@@ -206,7 +206,6 @@ internal sealed class ExpiringSettings
     private readonly ConfigEntry<float> maximum;
     private readonly ConfigEntry<float> scaling;
     private readonly ConfigEntry<float> warning;
-    private readonly ConfigEntry<bool> manual;
     private readonly ConfigEntry<bool> remote;
 
     internal ExpiringSettings(ConfigFile config)
@@ -215,12 +214,10 @@ internal sealed class ExpiringSettings
         minimum = ExtractionSettings.Range(config, section, "MinimumDepartureTime", 120f, 1f, 3_600f, "Earliest departure, in seconds since level start.");
         maximum = ExtractionSettings.Range(config, section, "MaximumDepartureTime", 240f, 1f, 3_600f, "Latest departure, in seconds since level start.");
         scaling = ExtractionSettings.Range(config, section, "DepartureTimeScaling", 0f, 0f, 120f, "Seconds added to the deadline per run level after the first.");
-        manual = config.Bind(section, "AllowManualActivation", false, "Allow pressing the extraction control before the automatic departure.");
         warning = ExtractionSettings.Range(config, section, "WarningTime", 20f, 0f, 3_600f, "Begin departure warnings this many seconds before the deadline.");
         remote = config.Bind(section, "ShowRemoteCountdown", false, "Show a remote countdown after first approaching the extraction.");
     }
 
-    internal bool Manual => manual.Value;
     internal bool Remote => remote.Value;
     internal bool Varies => ExtractionSettings.Finite(maximum.Value, 240f) > ExtractionSettings.Finite(minimum.Value, 120f);
     internal float Warning => ExtractionSettings.Finite(warning.Value, 20f);

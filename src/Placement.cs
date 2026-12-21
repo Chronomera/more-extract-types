@@ -234,15 +234,16 @@ internal static class Placement
     }
 
     internal static GameObject CreateNetworkRoom(LevelGenerator generator, TileLook look, Vector3 center,
-        Quaternion rotation, ExtractionKind kind) => CreateRoom(generator.LevelParent.transform, look, center, rotation,
+        Quaternion rotation, ExtractionKind kind, bool confirm) => CreateRoom(generator.LevelParent.transform, look, center, rotation,
             Plugin.Settings.MakePlan(kind, new RequirementProfile(MissionClock.Level, 0f, 0.5f, Bonus: true)) with
-            { Deadline = float.PositiveInfinity }, networked: true, connectToMap: true);
+            { Deadline = float.PositiveInfinity }, networked: true, connectToMap: true, confirm);
 
     internal static GameObject CreateSoloRoom(Transform parent, TileLook look, Vector3 center, Quaternion rotation,
         ExtractionKind kind, System.Random random, bool inspection, bool connectToMap)
     {
         var plan = MakeBonusPlan(kind, random, inspection, out var profile);
-        var room = CreateRoom(parent, look, center, rotation, plan, networked: false, connectToMap);
+        var confirm = ExtractionPlan.HasConfirmableGoal(kind) && Plugin.ConfirmButtonLoaded;
+        var room = CreateRoom(parent, look, center, rotation, plan, networked: false, connectToMap, confirm);
         room.GetComponent<CargoLift>().SetRequirementProfile(profile, plan);
         return room;
     }
@@ -260,7 +261,7 @@ internal static class Placement
     }
 
     private static GameObject CreateRoom(Transform parent, TileLook look, Vector3 center,
-        Quaternion rotation, ExtractionPlan plan, bool networked, bool connectToMap)
+        Quaternion rotation, ExtractionPlan plan, bool networked, bool connectToMap, bool confirm)
     {
         var room = new GameObject($"More Extract Types - {look.Name}");
         room.SetActive(false);
@@ -274,8 +275,7 @@ internal static class Placement
                 room.AddComponent<Module>().type = Module.Type.DeadEnd;
             }
             var settings = Plugin.Settings;
-            var manual = plan.Kind is not (ExtractionKind.Weighted or ExtractionKind.Balanced) &&
-                         (plan.Kind != ExtractionKind.Expiring || !networked && settings.Expiring.Manual);
+            var manual = confirm || plan.Kind == ExtractionKind.ConveyorChutes;
             var design = LiftRoom.Build(room, look, plan.Kind, settings.Balanced, manual, connectToMap, networked);
             room.AddComponent<CargoLift>().Configure(design, plan, manual);
             if (networked)

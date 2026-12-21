@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.0
+
+- Weighted, Quantity, Value Precision, Weight Precision, and Gilded start automatically once a qualifying load settles. Removing cargo during the warning cancels the cycle. With Zehs's ExtractionPointConfirmButton installed, these five bonus rooms use a grab-beam Confirm control. Shared Rivals rooms enable it when every player has the add-on.
+- Goal-based decks now detect thin valuables lying flat, including USB sticks.
+- All eight bonus rooms have a prominent three-pulse activation warning and distinct mechanism cues. The Conveyor's continuous motor sound is quieter.
+- Conveyor Chutes drawers get a brief settling window after docking, so the grab beam and shifting cargo are less likely to knock the drawer loose or extinguish its ready light. Send still verifies both pictured items.
+- Gilded pulls cargo farther up its shaft. Caught semibots fall back through the open iris and can take ordinary landing damage.
+- Expiring carries riders until their own carriage reaches the departure tunnel, then throws them into the room with a lethal impact. Heads already aboard are thrown back intact for recovery.
+- Use the same More Extract Types version on all clients for shared bonus rooms.
+
 ## 1.3.0
 
 - All eight bonus extractors can revive a semibot during a shipment. Heads contribute no cargo value and receive the stock 1 HP revival.
