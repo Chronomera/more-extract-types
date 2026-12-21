@@ -7,7 +7,9 @@ internal sealed partial class LiftRoom
     private readonly List<Mesh> machineryMeshes = new();
     private readonly List<Texture2D> roomTextures = new();
     private readonly List<Transform[]> freightChains = new();
-    private readonly List<Transform> pistonRods = new();
+    private readonly List<Transform> freightDrums = new();
+    private readonly List<Piston> pistons = new();
+    private readonly List<Transform> precisionWeights = new();
     private readonly List<BoxCollider> cageSides = new();
     private readonly List<IrisBlade> iris = new();
     private readonly List<CradleRope> cradleRopes = new();
@@ -18,6 +20,8 @@ internal sealed partial class LiftRoom
     private const float SightBottom = 0.50f;
     private const float SightHeight = 3.20f;
     private const float ChainPitch = 0.34f;
+    private const float ChainDrumY = FreightShaftTop - 0.68f;
+    private const float PistonGlandY = FreightShaftTop - 2.41f;
 
     private void AddSurfaceFinishes(Material wall, Material floor, Material deck)
     {
@@ -81,8 +85,17 @@ internal sealed partial class LiftRoom
             var z = end * (DeckDepth / 2f - 0.42f);
             Box(platform, "Deck hoist bracket", new(x - side * 0.11f, 0.14f, z), new(0.48f, 0.28f, 0.56f), paint, false);
             Box(platform, "Chain anchor pin", new(x, 0.32f, z), new(0.18f, 0.15f, 0.23f), steel, false);
-            Box(machinery, "Chain drive casing", new(x, Ceiling + 0.36f, DeckZ + z), new(0.68f, 0.70f, 0.72f), frame, false);
-            var links = new Transform[33];
+            Box(machinery, "Chain drive bearing seat", new(x + side * 0.27f, ChainDrumY, DeckZ + z), new(0.24f, 0.77f, 0.84f), frame, false);
+            var drum = Node(machinery, "Chain winding drum", new(x, ChainDrumY, DeckZ + z));
+            HingeBar(drum, "Chain winding drum rim", Vector3.zero, Vector3.right, 0.43f, 0.73f, steel);
+            for (var tooth = 0; tooth < 8; tooth++)
+            {
+                var rotation = Quaternion.AngleAxis(tooth * 45f, Vector3.right);
+                Box(drum, "Hoist winding tooth", rotation * Vector3.up * 0.37f, new(0.47f, 0.12f, 0.16f), frame, false)
+                    .localRotation = rotation;
+            }
+            freightDrums.Add(drum);
+            var links = new Transform[Mathf.CeilToInt(ChainDrumY / ChainPitch)];
             for (var i = 0; i < links.Length; i++)
             {
                 var link = MeshPart(machinery, "Hoist chain link", new(x, 0, DeckZ + z), linkMesh, steel);
@@ -108,10 +121,12 @@ internal sealed partial class LiftRoom
             var link = chain[i];
             var y = rise + 0.44f + i * ChainPitch;
             link.localPosition = new Vector3(link.localPosition.x, y, link.localPosition.z);
-            var visible = y <= 11.23f;
+            var visible = y <= ChainDrumY - 0.16f;
             if (link.gameObject.activeSelf != visible)
                 link.gameObject.SetActive(visible);
         }
+        foreach (var drum in freightDrums)
+            drum.localRotation = Quaternion.AngleAxis(rise * Mathf.Rad2Deg / 0.37f, Vector3.right);
     }
 
     private void BuildPneumaticLift()
@@ -120,33 +135,52 @@ internal sealed partial class LiftRoom
         var alloy = Material(new Color32(149, 174, 178, 255));
         var gasket = Material(new Color32(33, 44, 49, 255));
         var pressure = Material(new Color32(84, 181, 184, 255), true);
-        Box(platform, "Pneumatic face beam", new(0, 0.12f, LoadSize.z / 2f - 0.12f), new(LoadSize.x, 0.24f, 0.23f), enamel, false);
+        Box(platform, "Pneumatic face beam", new(0, 0.12f, -LoadSize.z / 2f + 0.12f), new(LoadSize.x, 0.24f, 0.23f), enamel, false);
         foreach (var side in new[] { -1, 1 })
         {
-            var x = side * (LoadSize.x / 2f + 0.66f);
-            var z = DeckZ + 1.25f;
-            Cylinder(machinery, "Air cylinder barrel", new(x, 1.53f, z), new(0.90f, 2.87f, 0.90f), enamel);
-            Cylinder(machinery, "Air cylinder base", new(x, 0.14f, z), new(1.16f, 0.28f, 1.16f), gasket);
-            Cylinder(machinery, "Piston gland", new(x, 3.04f, z), new(1.04f, 0.19f, 1.04f), alloy);
-            Cylinder(machinery, "Compressed air supply", new(x + side * 0.66f, 1.11f, z), new(0.48f, 1.8f, 0.48f), pressure);
-            var rod = Cylinder(machinery, "Pneumatic piston rod", new(x, 3.22f, z), new(0.28f, 0.32f, 0.28f), alloy);
-            pistonRods.Add(rod);
-            Box(machinery, "Cylinder rib", new(x, 1.45f, z - 0.47f), new(0.46f, 0.29f, 0.13f), gasket, false);
-            Box(platform, "Lift piston bracket", new(side * (LoadSize.x / 2f - 0.22f), 0.12f, 1.25f),
-                new(0.44f, 0.24f, 0.54f), alloy, false);
-            Lamp(new(x, 2.68f, z - 0.6f), new Color(0.40f, 0.83f, 0.93f), 3.4f, machinery).intensity = 0.68f;
+            var x = side * (LoadSize.x / 2f + 0.21f);
+            const float zOffset = -1.38f;
+            var z = DeckZ + zOffset;
+            Cylinder(machinery, "Suspended air cylinder barrel", new(x, PistonGlandY + 0.89f, z), new(0.70f, 1.78f, 0.70f), enamel);
+            Cylinder(machinery, "Piston packing gland", new(x, PistonGlandY, z), new(0.79f, 0.18f, 0.79f), gasket);
+            Box(machinery, "Piston head carrier", new(x + side * 0.26f, FreightShaftTop - 0.42f, z),
+                new(1.05f, 0.48f, 0.91f), enamel, false);
+            var sleeve = Cylinder(machinery, "Extending piston sleeve", new(x, PistonGlandY, z), new(0.43f, 0.30f, 0.43f), enamel);
+            var ram = Cylinder(machinery, "Polished telescopic piston rod", new(x, PistonGlandY, z), new(0.22f, 0.30f, 0.22f), alloy);
+            pistons.Add(new Piston(sleeve, ram));
+            Box(platform, "Piston eye and deck yoke", new(side * (LoadSize.x / 2f + 0.08f), 0.24f, zOffset),
+                new(0.57f, 0.41f, 0.51f), alloy, false);
+
+            var supply = x + side * 0.64f;
+            Cylinder(machinery, "Compressed air receiver", new(supply, 1.38f, z - 0.55f), new(0.55f, 2.35f, 0.55f), enamel);
+            Cylinder(machinery, "Pressure receiver gauge", new(supply, 2.28f, z - 0.86f), new(0.24f, 0.12f, 0.24f), pressure)
+                .localRotation = Quaternion.Euler(90f, 0f, 0f);
+            Cylinder(machinery, "Air supply pipe", new(supply, 3.71f, z - 0.55f), new(0.12f, 2.43f, 0.12f), gasket);
+            Lamp(new(supply, 2.53f, z - 1f), new Color(0.40f, 0.83f, 0.93f), 4.8f, machinery).intensity = 1.1f;
         }
+        MovePneumaticLift(0f);
     }
 
     private void MovePneumaticLift(float height)
     {
-        foreach (var rod in pistonRods)
+        foreach (var piston in pistons)
         {
-            var length = 0.32f + height;
-            rod.localPosition = new Vector3(rod.localPosition.x, 3.04f + length / 2f, rod.localPosition.z);
-            rod.localScale = new Vector3(0.28f, length / 2f, 0.28f);
+            var eye = height + 0.36f;
+            var junction = Mathf.Lerp(eye, PistonGlandY, 0.54f);
+            Span(piston.Sleeve, junction, PistonGlandY);
+            Span(piston.Rod, eye, junction + 0.19f);
+        }
+
+        static void Span(Transform part, float bottom, float top)
+        {
+            var p = part.localPosition;
+            var scale = part.localScale;
+            part.localPosition = new Vector3(p.x, (bottom + top) * 0.5f, p.z);
+            part.localScale = new Vector3(scale.x, (top - bottom) * 0.5f, scale.z);
         }
     }
+
+    private readonly record struct Piston(Transform Sleeve, Transform Rod);
 
     private void BuildFreightCage()
     {
@@ -185,46 +219,120 @@ internal sealed partial class LiftRoom
         cageSides.Add(solid);
     }
 
+    private void BuildPrecisionDrive(ExtractionKind kind)
+    {
+        var value = kind == ExtractionKind.ValuePrecision;
+        var rail = Material(value ? new Color32(103, 89, 61, 255) : new Color32(64, 94, 105, 255));
+        var grip = Material(value ? new Color32(162, 131, 66, 255) : new Color32(115, 145, 147, 255));
+        var railTop = FreightShaftTop - 0.51f;
+        foreach (var side in new[] { -1, 1 })
+        {
+            var x = side * (LoadSize.x * 0.5f + 0.49f);
+            var z = value ? DeckZ - 1.18f : DeckZ + 1.24f;
+            Box(machinery, value ? "Calibration lift rack" : "Cage vertical rack", new(x, railTop * 0.5f, z),
+                new(0.22f, railTop, 0.34f), rail, false);
+            for (var y = 0.35f; y < railTop; y += 0.55f)
+                Box(machinery, "Machined rack tooth", new(x - side * 0.14f, y, z),
+                    new(0.11f, 0.15f, 0.28f), grip, false);
+            Box(platform, "Precision lift rack shoe", new(side * (LoadSize.x * 0.5f + 0.12f), 0.27f, z - DeckZ),
+                new(0.57f, 0.54f, 0.40f), grip, false);
+            var weightRail = x + side * 0.72f;
+            Box(machinery, "Precision counterweight channel", new(weightRail, 3.1f, z + 0.01f),
+                new(0.21f, 5.95f, 0.15f), rail, false);
+            var weight = Box(machinery, "Traveling precision counterweight", new(weightRail, 5.32f, z - 0.17f),
+                new(0.42f, 0.88f, 0.24f), grip, false);
+            precisionWeights.Add(weight);
+        }
+    }
+
+    private void MovePrecisionDrive(float rise)
+    {
+        foreach (var weight in precisionWeights)
+        {
+            var p = weight.localPosition;
+            weight.localPosition = new Vector3(p.x, 5.32f - rise * 0.53f, p.z);
+        }
+    }
+
     private void BuildBullionIris(Material brass, Material gilded, Material dark)
     {
-        var rim = RingMesh("Bullion vault ring", 4.03f, 3.14f, 0.17f);
-        var fascia = MeshPart(machinery, "Bullion iris collar", new(0, Ceiling - 0.12f, DeckZ), rim, gilded);
+        const float rimX = 3.94f;
+        const float rimZ = 3.07f;
+        const int leaves = 10;
+        var rim = RingMesh("Bullion vault ring", rimX, rimZ, 0.132f);
+        var fascia = MeshPart(machinery, "Bullion iris collar", new(0, HatchPlane - 0.015f, DeckZ), rim, gilded);
         fascia.localRotation = Quaternion.Euler(90f, 0f, 0f);
+        MeshPart(machinery, "Bullion iris fitted surround", new(0, HatchPlane + 0.075f, DeckZ),
+            IrisSurround(rimX, rimZ), brass);
         var deckRim = MeshPart(platform, "Bullion weigh surface trim", new(0, 0.016f, 0),
             RingMesh("Bullion deck ring", 2.83f, 1.95f, 0.035f), gilded);
         deckRim.localRotation = Quaternion.Euler(90f, 0f, 0f);
-        for (var i = 0; i < 10; i++)
+        for (var i = 0; i < leaves; i++)
         {
-            var angle = i * (2 * Mathf.PI / 10);
-            var radial = new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle));
-            var edge = new Vector3(4.02f * radial.x, Ceiling - 0.28f, DeckZ + 3.12f * radial.z);
+            var sweep = 2f * Mathf.PI / leaves;
+            var angle = i * sweep;
+            var radial = RimPoint(angle);
+            var edge = radial + new Vector3(0f, HatchPlane - 0.10f, DeckZ);
             var pivot = Node(machinery, "Bullion iris pivot", edge);
-            var direction = new Vector3(edge.x, 0, edge.z - DeckZ);
-            var closed = Quaternion.LookRotation(direction, Vector3.up);
+            var closed = Quaternion.LookRotation(radial, Vector3.up);
             pivot.localRotation = closed;
             Cylinder(pivot, "Gold hinge bolt", new(0, -0.046f, 0.03f), new(0.32f, 0.12f, 0.32f), dark);
-            var leafMesh = IrisPanel(direction.magnitude);
-            MeshPart(pivot, "Overlapping gold iris leaf", new(0f, i * 0.005f, 0f), leafMesh, i % 2 == 0 ? brass : gilded);
+            var inverse = Quaternion.Inverse(closed);
+            var perimeter = new[] { RimPoint(angle - sweep * 0.63f), RimPoint(angle), RimPoint(angle + sweep * 0.63f),
+                RimPoint(angle + sweep * 0.89f) * 0.70f, RimPoint(angle + sweep * 1.14f) * 0.34f,
+                -radial * 0.036f, RimPoint(angle - sweep * 0.20f) * 0.34f, RimPoint(angle - sweep * 0.42f) * 0.70f };
+            var panel = perimeter.Select(point => inverse * (point - radial)).ToArray();
+            MeshPart(pivot, "Gilded segmented intake blade", new(0f, i * 0.007f, 0f), IrisPanel(panel), i % 2 == 0 ? brass : gilded);
             iris.Add(new IrisBlade(pivot, closed));
         }
         Lamp(new(0, 3.65f, DeckZ - 2.65f), new Color(1f, 0.73f, 0.28f), 8.3f, machinery).intensity = 2.25f;
         BuildGildedIntake();
+
+        static Vector3 RimPoint(float angle) => new(rimX * Mathf.Cos(angle), 0f, rimZ * Mathf.Sin(angle));
     }
 
-    private Mesh IrisPanel(float length)
+    private Mesh IrisSurround(float radiusX, float radiusZ)
     {
-        var perimeter = new Vector3[] { new(-0.78f, 0, 0.14f), new(0.85f, 0, -0.04f),
-            new(1.03f, 0, -1.25f), new(0.57f, 0, -length * 0.73f), new(-0.25f, 0, -length - 0.10f),
-            new(-0.40f, 0, -length * 0.54f) };
+        const int segments = 64;
+        var vertices = new Vector3[segments * 2];
+        var faces = new int[segments * 6];
+        for (var i = 0; i < segments; i++)
+        {
+            var angle = 2f * Mathf.PI * i / segments;
+            var x = radiusX * Mathf.Cos(angle);
+            var z = radiusZ * Mathf.Sin(angle);
+            var scale = 1f / Mathf.Max(Mathf.Abs(x) / (shaftOpening.x * 0.5f + 0.025f),
+                Mathf.Abs(z) / (shaftOpening.y * 0.5f + 0.025f));
+            var a = i * 2;
+            var b = ((i + 1) % segments) * 2;
+            vertices[a] = new Vector3(x, 0f, z);
+            vertices[a + 1] = new Vector3(x * scale, 0f, z * scale);
+            var f = i * 6;
+            faces[f] = a;
+            faces[f + 1] = a + 1;
+            faces[f + 2] = b;
+            faces[f + 3] = b;
+            faces[f + 4] = a + 1;
+            faces[f + 5] = b + 1;
+        }
+        var mesh = new Mesh { name = "Fitted bullion iris surround", vertices = vertices, triangles = faces };
+        mesh.RecalculateNormals();
+        machineryMeshes.Add(mesh);
+        return mesh;
+    }
+
+    private Mesh IrisPanel(Vector3[] perimeter)
+    {
         var vertices = perimeter.Concat(perimeter.Select(point => point + Vector3.up * 0.10f)).ToArray();
-        var triangles = new List<int>();
+        int[] bottom = [0, 1, 7, 1, 2, 3, 1, 3, 7, 7, 3, 4, 7, 4, 6, 6, 4, 5];
+        var triangles = new List<int>(bottom);
         var count = perimeter.Length;
-        for (var i = 1; i < count - 1; i++)
-            triangles.AddRange([0, i + 1, i, count, count + i, count + i + 1]);
+        for (var i = 0; i < bottom.Length; i += 3)
+            triangles.AddRange([count + bottom[i], count + bottom[i + 2], count + bottom[i + 1]]);
         for (var i = 0; i < count; i++)
         {
             var next = (i + 1) % count;
-            triangles.AddRange([i, next, next + count, i, next + count, i + count]);
+            triangles.AddRange([i, next + count, next, i, i + count, next + count]);
         }
         var mesh = new Mesh { name = "Iris leaf", vertices = vertices, triangles = triangles.ToArray() };
         mesh.RecalculateNormals();
@@ -236,7 +344,7 @@ internal sealed partial class LiftRoom
     private void MoveIris(float amount)
     {
         foreach (var blade in iris)
-            blade.Pivot.localRotation = blade.Closed * Quaternion.Euler(amount * 83f, amount * 17f, 0f);
+            blade.Pivot.localRotation = blade.Closed * Quaternion.Euler(amount * 88f, 0f, 0f);
     }
 
     private readonly record struct IrisBlade(Transform Pivot, Quaternion Closed);

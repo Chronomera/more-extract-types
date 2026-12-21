@@ -304,7 +304,7 @@ internal sealed partial class LiftRoom
     internal bool IsNearDrawerControl(int index, Vector3 position) => DrawerSocketAvailable(index) &&
         (drawerSlots[index].Controls.Button.ClosestPoint(position) - position).sqrMagnitude <= 3.5f * 3.5f;
 
-    internal void ApplyDrawerState(int seated, int ready, int completed, int processed, int[] recipes, string[] keys)
+    internal void ApplyDrawerState(int seated, int ready, int completed, int[] recipes, string[] keys)
     {
         if (drawerSlots.Count == 0 || recipes.Length != drawerSlots.Count * 2 || keys.Length != recipes.Length || recipes.Any(id => id < 0) ||
             recipes.Where(id => id != 0).Distinct().Count() != recipes.Count(id => id != 0))
@@ -333,7 +333,7 @@ internal sealed partial class LiftRoom
         }
         var previousCompletion = CompletedDrawerMask;
         CompletedDrawerMask |= completed & AvailableDrawerMask;
-        seated &= AvailableDrawerMask & ~CompletedDrawerMask;
+        seated &= AvailableDrawerMask;
         if (replicatedDrawerSeats >= 0)
         {
             var moved = (replicatedDrawerSeats ^ seated) & ~CompletedDrawerMask;
@@ -348,11 +348,6 @@ internal sealed partial class LiftRoom
         }
         replicatedDrawerSeats = seated;
         ReadyDrawerMask = ready & AvailableDrawerMask & ~CompletedDrawerMask;
-        ProcessedDrawerMask |= processed & ((1 << drawers.Count) - 1);
-        for (var i = 0; i < drawers.Count; i++)
-            if ((ProcessedDrawerMask & (1 << i)) != 0 && drawers[i].Frame.gameObject.activeSelf)
-                drawers[i].Frame.gameObject.SetActive(false);
-
         RefreshDrawerPortraits();
         RefreshDrawerControls(seated);
     }
@@ -386,7 +381,7 @@ internal sealed partial class LiftRoom
     private DrawerControls BuildDrawerControls(Vector3 socket, Material steel, Material backing, Material trim, Material amber,
         Material green)
     {
-        var pedestal = Node(machinery, "Drawer activation panel", socket + new Vector3(0.87f, -0.13f, -0.45f));
+        var pedestal = Node(machinery, "Drawer activation panel", socket + new Vector3(0.78f, -0.13f, -0.64f));
         Box(pedestal, "Button shroud", Vector3.zero, new(0.31f, 0.29f, 0.14f), steel, false);
         var button = Box(pedestal, "Send this drawer", new(0f, 0f, -0.09f), new(0.25f, 0.23f, 0.075f), amber);
         var label = Text(pedestal, "Drawer command", new(0f, 0f, -0.132f), new(0.24f, 0.19f), 1.12f);
@@ -396,17 +391,18 @@ internal sealed partial class LiftRoom
         var portraits = new DrawerPortrait[2];
         for (var i = 0; i < portraits.Length; i++)
         {
-            var frame = Node(machinery, "Requested valuable picture frame", socket + new Vector3((2f * i - 1f) * 0.32f, -0.46f, -0.53f));
-            frame.localRotation = Quaternion.Euler(22f, 0f, 0f);
-            Box(frame, "Picture frame", Vector3.zero, new(0.60f, 0.48f, 0.08f), trim, false);
-            Box(frame, "Picture backing", new(0f, 0f, -0.049f), new(0.53f, 0.40f, 0.04f), backing, false);
-            var title = Text(frame, "Requested item name", new(0f, -0.143f, -0.074f), new(0.51f, 0.12f), 1.37f);
+            var frame = Node(machinery, "Requested valuable picture frame", socket + new Vector3((2f * i - 1f) * 0.32f, -0.20f, -0.64f));
+            frame.localRotation = Quaternion.Euler(9f, 0f, 0f);
+            Box(frame, "Picture frame", Vector3.zero, new(0.60f, 0.38f, 0.08f), trim, false);
+            Box(frame, "Picture backing", new(0f, 0f, -0.049f), new(0.53f, 0.31f, 0.04f), backing, false);
+            var title = Text(frame, "Requested item name", new(0f, -0.116f, -0.074f), new(0.50f, 0.10f), 1.23f);
             title.enableAutoSizing = true;
-            title.fontSizeMin = 0.72f;
-            title.fontSizeMax = 1.37f;
+            title.fontSizeMin = 0.52f;
+            title.fontSizeMax = 1.23f;
+            title.overflowMode = TextOverflowModes.Ellipsis;
             title.text = "ON OPENING";
             title.color = new Color(0.89f, 0.93f, 0.78f);
-            portraits[i] = new DrawerPortrait(Node(frame, "Item portrait", new(0f, 0.042f, -0.178f)), title);
+            portraits[i] = new DrawerPortrait(Node(frame, "Item portrait", new(0f, 0.036f, -0.178f)), title);
         }
         return new DrawerControls(button.GetComponent<BoxCollider>(), button.GetComponent<MeshRenderer>(), label, amber, green, backing, portraits);
     }
@@ -514,7 +510,7 @@ internal sealed partial class LiftRoom
             portrait.Model = null;
             return false;
         }
-        var scale = Mathf.Min(0.44f / Mathf.Max(0.001f, bounds.size.x), 0.25f / Mathf.Max(0.001f, bounds.size.y),
+        var scale = Mathf.Min(0.44f / Mathf.Max(0.001f, bounds.size.x), 0.19f / Mathf.Max(0.001f, bounds.size.y),
             0.20f / Mathf.Max(0.001f, bounds.size.z));
         model.localScale = Vector3.one * scale;
         model.localPosition = -bounds.center * scale;

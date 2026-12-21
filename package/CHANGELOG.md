@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.0
+
+- All eight bonus extractors can revive a semibot during a shipment. Heads contribute no cargo value and receive the stock 1 HP revival.
+- Expiring kills riders only after the doors close and before departure. It revives passengers at the rear apron or ejects their recoverable heads there.
+- Shaft extractors have longer travel, distinct closures, and visible drive mechanisms. Gilded releases revived semibots back down the shaft before the iris closes. Suction can bring players into the shaft, where their fall can cause impact damage.
+- Conveyor Chutes uses a trapdoor cabinet with low wooden drawers. Each dock encloses the drawer, and the contents drop separately onto a conveyor behind lit inspection glass. The empty drawer can be pulled out again.
+- Shared bonus rooms require the same More Extract Types build on every client.
+
 ## 1.2.1
 
 - Replaced synthesized machine audio with edited recordings for all eight bonus extraction types. Controls, warnings, movement, and payout cues follow the machine's stages and use the game's sound effects volume.

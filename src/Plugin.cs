@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace MoreExtractTypes;
 
-[BepInPlugin(Id, "More Extract Types", "1.2.1")]
+[BepInPlugin(Id, "More Extract Types", "1.3.0")]
 [BepInDependency("repo.rivals", BepInDependency.DependencyFlags.SoftDependency)]
 public sealed class Plugin : BaseUnityPlugin
 {
@@ -59,6 +59,8 @@ public sealed class Plugin : BaseUnityPlugin
             InspectionMode.Install(patches);
             StandardExtractions.Install(patches);
             ExtractionFrogSafety.Install(patches);
+            ExtractionRevival.Install(patches);
+            RivalsBridge.SetBonusRevivalPending(ExtractionRevival.SharedWipeHeld);
             patches.Patch(AccessTools.DeclaredMethod(typeof(PhysGrabber), "StartGrabbingPhysObject"),
                 postfix: new HarmonyMethod(typeof(LiftRoom), nameof(LiftRoom.AfterNativeGrab)));
             patches.Patch(AccessTools.DeclaredMethod(typeof(PhysGrabber), "StartGrabbingPhysObject"),
@@ -70,6 +72,8 @@ public sealed class Plugin : BaseUnityPlugin
         }
         catch (Exception error)
         {
+            RivalsBridge.SetBonusRevivalPending(null);
+            ExtractionRevival.Uninstall();
             patches.UnpatchSelf();
             patches = null;
             Log.LogError(error);
@@ -94,6 +98,8 @@ public sealed class Plugin : BaseUnityPlugin
     private void OnDestroy()
     {
         StandardExtractions.Clear();
+        RivalsBridge.SetBonusRevivalPending(null);
+        ExtractionRevival.Uninstall();
         patches?.UnpatchSelf();
     }
 }

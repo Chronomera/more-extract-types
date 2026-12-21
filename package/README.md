@@ -11,16 +11,18 @@ Optional rooms use the map's wall, floor and ceiling materials, with regional ar
 | Quantity | Requires a minimum number of distinct valuables. |
 | Value Precision | The combined current value must be within the displayed range. |
 | Weight Precision | The combined base mass must be within the displayed range. |
-| Gilded | Reach the dollar target with valuables in good condition and remove any rejected cargo. The bonus extractor opens a ceiling intake and pulls cargo off its stationary deck. Stay clear. It can pull in a tumbling semibot from the surrounding floor and kill anyone who reaches the intake. |
-| Conveyor Chutes | The first door opening or entry into a doorless room assigns pairs of small valuable types found on the map. Put one of each pictured item into a drawer. Any matching copy counts. Dock the drawer and grab its green **Send** button. Each drawer pays separately. Grab a docked drawer to pull it out before sending. |
+| Gilded | Reach the dollar target with valuables in good condition and remove any rejected cargo. The bonus extractor pulls cargo off its stationary deck and up the shaft. Suction can pull a tumbling semibot in from the surrounding floor. The fall back down can deal damage. The iris waits for the shaft to clear. |
+| Conveyor Chutes | The first door opening or entry into a doorless room assigns pairs of small valuable types found on the map. Put one of each pictured item into a wooden drawer. Any matching copy counts. Dock the drawer fully inside the cabinet and grab its green **Send** button. The trapdoors release the two items one at a time onto the belt behind the inspection windows. The drawer stays seated and can be pulled out after shipment. Each drawer pays separately. |
 | Balanced | Grab the wheel and crank clockwise to raise the tilting platform, even when empty. Weight pulls it back down if you let go or your grip cannot overcome the load. Cargo pays when it reaches the top and meets the dollar target. The pit has a spiral recovery ramp, and falling valuables take normal impact damage. |
-| Expiring | Load valuables before the countdown ends. In solo, use the open center carriage. All three carriages depart automatically, even if empty. A semibot aboard dies and its recoverable head is ejected onto the loading apron. |
+| Expiring | Load valuables before the countdown ends. In solo, use the open center carriage. All three carriages depart automatically, even if empty. Riders still aboard when the doors fully close are killed. They can revive on the rear apron as the tram departs. Any head that cannot be revived is ejected onto the apron. |
 
 Aim at a green button and use your normal **Grab** input to activate it with the beam. **Interact** also works on custom buttons. Weighted launches after its load settles, Balanced uses the crank, and Expiring leaves at its deadline by default. Bonus payouts use the cargo's current dollar value, the extraction's reward multiplier, and stock whole-thousand credit. Bonus rooms pay into the run balance independently of the mandatory quota.
 
 Numeric requirements vary per extractor and progress with the map quota and run level. Precision can anchor to feasible shipments from the generated loot. Type and difficulty affect payout. Conveyor Chutes starts at a 5× reward before difficulty and config adjustments. Weighted and Standard Quota start at 1×.
 
 Custom loading surfaces use stock extraction impact protection. On Expiring it applies inside active carriages, and on Conveyor Chutes it applies inside the drawers. Frog valuables stay quiet while resting on these loading surfaces or being carried away for payout.
+
+An extraction can revive a dead semibot during its normal cycle. Load a head with the valuables, place it in an active Expiring carriage, or use the head recovery tray beside the Conveyor Chutes slots. Heads do not contribute to requirements or payouts. A semibot killed by the extraction machinery is also eligible to revive during that shipment. Gilded revives inside the shaft after the airflow stops.
 
 In **StandardOnly** and **All** mode, solo mandatory points can use the Quantity, Precision and Gilded rules on their native machinery when a feasible load exists. Activate the stock button and meet both the variant requirement and the point's monetary share. Layout restrictions, event levels and runs with insufficient eligible loot fall back to the stock quota.
 
@@ -71,9 +73,9 @@ Press **F6** at the menu or during a mission to arm the next solo mission. Press
 
 Rivals can draw optional types supported by every player in the session. The first crew to activate a shared extract owns its payout. For Weighted that is the crew whose delivery reaches its mass target. For Balanced it is the crew that starts the lift by cranking. The crew that sends the first Conveyor Chutes drawer owns the remaining slots and their payouts.
 
-Use More Extract Types 1.2.0 on every client for Headman Manor bonus rooms and the full custom roster. Conveyor Chutes and scaled shared payouts also require Rivals 0.1.43 or later on every client. [Rivals on Thunderstore](https://thunderstore.io/c/repo/p/Mana_Engine/Rivals/)
+Use the same More Extract Types version on every client for shared bonus rooms. Conveyor Chutes and scaled shared payouts also require Rivals 0.1.43 or later on every client. [Rivals on Thunderstore](https://thunderstore.io/c/repo/p/Mana_Engine/Rivals/)
 
-Expiring assigns one carriage to each participating crew, marked **Allied extraction** or **Rival extraction**. The three carriages depart at the same deadline and each crew is paid for the cargo in its own carriage. On the other three native maps, mixed More Extract Types versions can still draw Weighted and Expiring when everyone supports them. Mandatory-point replacements are available in solo. Ordinary co-op uses the stock extractors.
+Expiring assigns one carriage to each participating crew, marked **Allied extraction** or **Rival extraction**. The three carriages depart at the same deadline and each crew is paid for the cargo in its own carriage. Mandatory-point replacements are available in solo. Ordinary co-op uses the stock extractors.
 
 This package targets one inspected game assembly. On other game builds the plugin logs that it is disabled. To troubleshoot a missing room, check replacement mode, map assignment, the placement chance and `BepInEx/LogOutput.log`. Enable `EnableDebugLogging` to see bonus assignment details.
 

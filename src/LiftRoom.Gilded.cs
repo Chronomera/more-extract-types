@@ -6,6 +6,8 @@ namespace MoreExtractTypes;
 internal sealed partial class LiftRoom
 {
     private const float GildedMouthHeight = Ceiling - 0.16f;
+    private const float GildedReleaseHeight = 10f;
+    private const float GildedAirCeiling = 12.9f;
     private const float GildedRoomReach = 7.14f;
     private const float GildedTumbleReach = 9.65f;
     private const float GildedTakeoffStrength = 0.19f;
@@ -25,7 +27,6 @@ internal sealed partial class LiftRoom
     private readonly List<LineRenderer> gildedAirStreaks = new();
     private readonly HashSet<Rigidbody> gildedPlayerBodies = new();
     private readonly HashSet<Rigidbody> gildedPulledBodies = new();
-    private readonly HashSet<int> gildedFatalVictims = new();
     private Collider[] gildedHits = new Collider[80];
     private Light? gildedThroatLight;
     private float gildedFlowTime;
@@ -46,13 +47,13 @@ internal sealed partial class LiftRoom
             line.sharedMaterial = streakMaterial;
             line.useWorldSpace = false;
             line.positionCount = 5;
-            line.startWidth = 0.010f;
-            line.endWidth = 0.043f;
+            line.startWidth = 0.014f;
+            line.endWidth = 0.051f;
             line.enabled = false;
             gildedAirStreaks.Add(line);
         }
 
-        gildedThroatLight = Lamp(new(0f, Ceiling + 0.45f, DeckZ), new Color(1f, 0.84f, 0.53f), 7.4f, machinery);
+        gildedThroatLight = Lamp(new(0f, Ceiling + 1.4f, DeckZ), new Color(1f, 0.84f, 0.53f), 9.2f, machinery);
         gildedThroatLight.intensity = 0f;
     }
 
@@ -82,7 +83,7 @@ internal sealed partial class LiftRoom
         var movement = new Vector2(center.x * Mathf.Cos(twist) - center.y * Mathf.Sin(twist),
             center.x * Mathf.Sin(twist) + center.y * Mathf.Cos(twist));
         movement *= 1f - 0.76f * Mathf.SmoothStep(0f, 1f, progress);
-        var rise = Travel * (0.40f * progress + 0.60f * Mathf.Pow(progress, 1.6f));
+        var rise = ShaftRise(Travel) * (0.40f * progress + 0.60f * Mathf.Pow(progress, 1.6f));
         return machinery.TransformPoint(new Vector3(movement.x, local.y + rise, DeckZ + movement.y));
     }
 
@@ -99,7 +100,7 @@ internal sealed partial class LiftRoom
             var body = GildedTumbleBody(tumble);
             if (body)
                 gildedPlayerBodies.Add(body);
-            if (!IsGildedVictim(avatar))
+            if (!CanPullGildedPlayer(avatar))
                 continue;
 
             if (!GildedIsTumbling(tumble))
@@ -110,7 +111,7 @@ internal sealed partial class LiftRoom
                     tumble.TumbleSet(true, false, false);
                 continue;
             }
-            if (!body || KillAtGildedMouth(avatar, body) || body.isKinematic ||
+            if (!body || body.isKinematic ||
                 !TryGildedFlow(body.worldCenterOfMass, widerReach: true, out var flow))
                 continue;
 
@@ -120,25 +121,13 @@ internal sealed partial class LiftRoom
         }
     }
 
-    private bool KillAtGildedMouth(PlayerAvatar avatar, Rigidbody body)
-    {
-        var at = machinery.InverseTransformPoint(body.worldCenterOfMass);
-        var radius = new Vector2(at.x, at.z - DeckZ);
-        if (!float.IsFinite(at.sqrMagnitude) || at.y < GildedMouthHeight || at.y > 10.75f || radius.sqrMagnitude > 1.91f * 1.91f)
-            return false;
-        // The master simulates the captured body and is a valid publisher for the native death RPC.
-        if (gildedFatalVictims.Add(avatar.GetInstanceID()))
-            avatar.PlayerDeath(-1);
-        return true;
-    }
-
-    private bool IsGildedVictim(PlayerAvatar? avatar) => avatar && avatar!.gameObject.scene == gameObject.scene &&
+    private bool CanPullGildedPlayer(PlayerAvatar? avatar) => avatar && avatar!.gameObject.scene == gameObject.scene &&
         GildedPlayerSpawned(avatar) && !GildedPlayerDisabled(avatar) && !GildedPlayerDead(avatar);
 
     private void PullGildedLooseObjects()
     {
-        var center = machinery.TransformPoint(new Vector3(0f, 4.9f, DeckZ));
-        var half = new Vector3(LoadSize.x / 2f + 0.35f, 5.15f, LoadSize.z / 2f + 0.35f);
+        var center = machinery.TransformPoint(new Vector3(0f, GildedAirCeiling * 0.5f, DeckZ));
+        var half = new Vector3(LoadSize.x / 2f + 0.35f, GildedAirCeiling * 0.5f + 0.45f, LoadSize.z / 2f + 0.35f);
         var count = Physics.OverlapBoxNonAlloc(center, half, gildedHits, machinery.rotation, Physics.AllLayers,
             QueryTriggerInteraction.Ignore);
         while (count == gildedHits.Length && count < 640)
@@ -172,7 +161,7 @@ internal sealed partial class LiftRoom
         flow = default;
         var at = machinery.InverseTransformPoint(point);
         if (!float.IsFinite(at.sqrMagnitude) || Mathf.Abs(at.x) > GildedRoomReach || Mathf.Abs(at.z) > GildedRoomReach ||
-            at.y is < -0.28f or > 10.75f)
+            at.y is < -0.28f or > GildedAirCeiling + 0.65f)
             return false;
         var underneath = UnderGildedIntake(at);
         if (!underneath && !widerReach)
@@ -187,6 +176,8 @@ internal sealed partial class LiftRoom
 
         var inward = Vector3.ClampMagnitude(-offset * 2.65f, 10.5f * near);
         var upward = underneath ? 4.8f + 10.2f * near : 0.8f + 3.8f * near;
+        // Let the air exhaust near the high shaft throat. Normal gravity resumes when the intake stops.
+        upward = Mathf.Min(upward, (GildedAirCeiling - at.y) * 2.9f);
         flow = (inward + Vector3.up * upward) * GildedIntakeStrength;
         return true;
     }
@@ -231,7 +222,7 @@ internal sealed partial class LiftRoom
     {
         var angle = index * 2.399963f + 0.91f * progress;
         var radius = (1.04f + 0.34f * (index % 5) / 4f) * (1f - 0.84f * Mathf.Pow(progress, 1.1f));
-        var height = 0.16f + Mathf.Pow(progress, 1.45f) * (Ceiling + 0.86f);
+        var height = 0.16f + Mathf.Pow(progress, 1.45f) * (GildedAirCeiling - 0.25f);
         return new Vector3(Mathf.Cos(angle) * LoadSize.x * 0.5f * radius, height,
             DeckZ + Mathf.Sin(angle) * LoadSize.z * 0.5f * radius);
     }

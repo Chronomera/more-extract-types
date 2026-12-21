@@ -153,9 +153,20 @@ internal static class Placement
             Physics.SyncTransforms();
 
             var bottom = kind == ExtractionKind.Balanced ? LiftRoom.BalancedPitFloorY - 0.28f : 0.10f;
-            var top = kind == ExtractionKind.Balanced ? LiftRoom.BalancedShaftTop + 0.06f : 11.34f;
-            var intrusions = Physics.OverlapBox(slot.Center + Vector3.up * ((top + bottom) * 0.5f), new Vector3(7.18f, (top - bottom) * 0.5f, 7.18f),
+            const float roomTop = 5.28f;
+            var intrusions = Physics.OverlapBox(slot.Center + Vector3.up * ((roomTop + bottom) * 0.5f),
+                new Vector3(7.18f, (roomTop - bottom) * 0.5f, 7.18f),
                 rotation, Physics.AllLayers, QueryTriggerInteraction.Ignore);
+            if (intrusions.Length == 0 && LiftRoom.ShaftTop(kind) > roomTop)
+            {
+                var footprint = LiftRoom.ShaftFootprint(kind);
+                var pocket = LiftRoom.ShaftFrontPocket(kind);
+                var top = LiftRoom.ShaftTop(kind) + 0.12f;
+                var center = slot.Center + slot.Inward * (LiftRoom.DeckZ - pocket * 0.5f) + Vector3.up * ((top + roomTop) * 0.5f);
+                intrusions = Physics.OverlapBox(center, new Vector3((footprint.x + 0.71f) * 0.5f,
+                    (top - roomTop) * 0.5f, (footprint.y + pocket + 0.60f) * 0.5f),
+                    rotation, Physics.AllLayers, QueryTriggerInteraction.Ignore);
+            }
             var nativeRegion = LiftRules.SelectRegion(generator.Level.name, generator.Level.NarrativeName, Region.None);
             if (intrusions.Length > 0 || !Walkable(entry, slot.Inward, rotation, nativeRegion))
             {

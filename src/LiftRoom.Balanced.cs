@@ -5,7 +5,7 @@ namespace MoreExtractTypes;
 internal sealed partial class LiftRoom
 {
     internal const float BalancedPitFloorY = -4.60f;
-    internal const float BalancedShaftTop = 12.50f;
+    internal const float BalancedShaftTop = 16.20f;
     private const float CradleRestY = -0.32f;
     private const float CradleLoadingGap = 0.64f;
     private const float PitHalfWidth = 5.40f;
@@ -14,10 +14,11 @@ internal sealed partial class LiftRoom
     private const float RampCenterZ = -3.95f;
     private const float RampInnerRadius = 0.94f;
     private const float RampOuterRadius = 2.28f;
-    private const float DegreesPerMetre = 1_080f / Travel;
+    private const float CrankDegreesPerProgress = 1_080f * (BalancedRise / Travel) / Travel;
     private const float EmptyCradleMass = 5f;
     private const float CrankLeverage = 0.11f;
     private PhysGrabObject? crank;
+    private Transform? crankDriveWheel;
     private float lastCrankAngle;
 
     private void BuildBalancedFloor(Material floor, Material paint)
@@ -154,6 +155,7 @@ internal sealed partial class LiftRoom
         var axle = new Vector3(3.56f, 1.28f, -3.12f);
         Box(machinery, "Crank pedestal", new(axle.x, 0.63f, axle.z + 0.37f), new(0.52f, 1.26f, 0.40f), steel);
         Box(machinery, "Crank gearbox", axle + Vector3.forward * 0.30f, new(0.52f, 0.43f, 0.40f), dark);
+        BuildCrankTransmission(axle, steel, paint, dark);
         var wheel = Node(machinery, "Lift crank wheel", axle);
         wheel.gameObject.SetActive(false);
         var body = wheel.gameObject.AddComponent<Rigidbody>();
@@ -191,6 +193,39 @@ internal sealed partial class LiftRoom
         wheel.gameObject.SetActive(true);
     }
 
+    private void BuildCrankTransmission(Vector3 axle, Material steel, Material paint, Material dark)
+    {
+        const float driveX = 5.66f;
+        var driveZ = axle.z + 0.4f;
+        var riser = new Vector3(driveX, axle.y, driveZ);
+        HingeBar(machinery, "Crank gearbox driveshaft", (axle + riser) * 0.5f + Vector3.forward * 0.20f,
+            Vector3.right, driveX - axle.x, 0.16f, steel);
+        Box(machinery, "Crank riser bracket", riser + Vector3.back * 0.08f, new(0.53f, 0.61f, 0.37f), dark, false);
+        Cylinder(machinery, "Cradle hoist torque tube", new(driveX, (Ceiling + axle.y) * 0.5f, driveZ),
+            new(0.24f, Ceiling - axle.y, 0.24f), steel);
+        foreach (var y in new[] { 2.05f, 3.28f, 4.47f })
+            Cylinder(machinery, "Cradle hoist torque tube clamp", new(driveX, y, driveZ),
+                new(0.35f, 0.17f, 0.35f), dark);
+
+        crankDriveWheel = Node(machinery, "Cradle crank transmission gear", riser + Vector3.back * 0.18f);
+        HingeBar(crankDriveWheel, "Cradle crank transmission hub", Vector3.zero, Vector3.forward, 0.31f, 0.41f, paint);
+        for (var i = 0; i < 8; i++)
+        {
+            var angle = Quaternion.AngleAxis(i * 45f, Vector3.forward);
+            Box(crankDriveWheel, "Cradle crank gear tooth", angle * Vector3.up * 0.23f,
+                new(0.10f, 0.11f, 0.12f), steel, false).localRotation = angle;
+        }
+        var railZ = DeckZ - LoadSize.z * 0.5f + 0.23f;
+        HingeBar(machinery, "Overhead cradle drum drive", new(0f, BalancedShaftTop - 0.37f, railZ),
+            Vector3.right, LoadSize.x + 0.61f, 0.17f, steel);
+    }
+
+    private void MoveCrankTransmission(float normalizedHeight)
+    {
+        if (crankDriveWheel)
+            crankDriveWheel!.localRotation = Quaternion.AngleAxis(normalizedHeight * CrankDegreesPerProgress * 1.7f, Vector3.forward);
+    }
+
     internal CrankInput AdvanceCrank(float height, float supportedMass, bool shared)
     {
         if (!crank || !crank.rb || crank.rb.isKinematic)
@@ -199,14 +234,14 @@ internal sealed partial class LiftRoom
         var held = crank.grabbed || crank.grabbedLocal || crank.playerGrabbing.Exists(holder => holder);
         var angle = (Quaternion.Inverse(machinery.rotation) * body.rotation).eulerAngles.z;
         var clockwise = Mathf.Clamp(-Mathf.DeltaAngle(lastCrankAngle, angle), -40f, 40f);
-        var driven = height + (held ? clockwise : Mathf.Min(clockwise, 0f)) / DegreesPerMetre;
+        var driven = height + (held ? clockwise : Mathf.Min(clockwise, 0f)) / CrankDegreesPerProgress;
         var next = Mathf.Clamp(driven, 0f, Travel);
 
         var axle = machinery.forward;
         var angularSpeed = Vector3.Dot(body.angularVelocity, axle);
         if ((!held && clockwise > 0f) || !Mathf.Approximately(next, driven))
         {
-            angle = -next * DegreesPerMetre;
+            angle = -next * CrankDegreesPerProgress;
             body.rotation = machinery.rotation * Quaternion.AngleAxis(angle, Vector3.forward);
         }
         lastCrankAngle = angle;

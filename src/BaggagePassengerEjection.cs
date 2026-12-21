@@ -6,68 +6,132 @@ namespace MoreExtractTypes;
 
 internal sealed class BaggagePassengerEjection : MonoBehaviour
 {
-    private static readonly AccessTools.FieldRef<PlayerAvatar, bool> Dead = AccessTools.FieldRefAccess<PlayerAvatar, bool>("deadSet");
-    private static readonly AccessTools.FieldRef<PlayerAvatar, float> DeadTimer = AccessTools.FieldRefAccess<PlayerAvatar, float>("deadTimer");
-    private static readonly AccessTools.FieldRef<PlayerDeathHead, bool> Triggered = AccessTools.FieldRefAccess<PlayerDeathHead, bool>("triggered");
-    private static readonly System.Reflection.MethodInfo Death = AccessTools.DeclaredMethod(typeof(PlayerAvatar), "PlayerDeath", [typeof(int)]);
-    private readonly HashSet<int> launched = new();
-    private readonly HashSet<int> passengers = new();
-    private static readonly AccessTools.FieldRef<PlayerAvatar, PlayerDeathHead> Head =
+    internal readonly record struct Carriage(Transform Frame, Vector3 CabinSize);
+
+    private static readonly AccessTools.FieldRef<PlayerAvatar, bool> Spawned = AccessTools.FieldRefAccess<PlayerAvatar, bool>("spawned");
+    private static readonly AccessTools.FieldRef<PlayerAvatar, bool> Disabled = AccessTools.FieldRefAccess<PlayerAvatar, bool>("isDisabled");
+    private static readonly AccessTools.FieldRef<PlayerAvatar, PlayerTumble> Tumble = AccessTools.FieldRefAccess<PlayerAvatar, PlayerTumble>("tumble");
+    private static readonly AccessTools.FieldRef<PlayerTumble, bool> Tumbling = AccessTools.FieldRefAccess<PlayerTumble, bool>("isTumbling");
+    private static readonly AccessTools.FieldRef<PlayerTumble, Rigidbody> TumbleBody = AccessTools.FieldRefAccess<PlayerTumble, Rigidbody>("rb");
+    private static readonly AccessTools.FieldRef<PlayerAvatar, PlayerDeathHead> AvatarHead =
         AccessTools.FieldRefAccess<PlayerAvatar, PlayerDeathHead>("playerDeathHead");
-    private Vector3[] boardingCenters = [];
-    private Vector3 baySize;
+    private static readonly AccessTools.FieldRef<PlayerDeathHead, bool> Triggered = AccessTools.FieldRefAccess<PlayerDeathHead, bool>("triggered");
+    private static readonly AccessTools.FieldRef<PlayerDeathHead, float> HeadSpawnTimer =
+        AccessTools.FieldRefAccess<PlayerDeathHead, float>("triggeredTimer");
+
+    private readonly List<PendingHead> pending = new();
     private bool departed;
     private float until;
 
-    internal void Begin(Vector3[] centers, Vector3 size)
+    internal void Begin(Carriage[] carriages, Vector3 rearPosition)
     {
-        if (departed)
+        if (departed || !HasAuthority || !LevelGenerator.Instance || !LevelGenerator.Instance.Generated || carriages.Length == 0)
             return;
         departed = true;
-        boardingCenters = centers.Select(transform.InverseTransformPoint).ToArray();
-        baySize = size;
         until = Time.time + 8f;
-        if (!LevelGenerator.Instance || !LevelGenerator.Instance.Generated)
-            return;
-        foreach (var avatar in FindObjectsByType<PlayerAvatar>(FindObjectsSortMode.None))
-            if (avatar && avatar.gameObject.scene == gameObject.scene && OnBoard(avatar.transform.position) && Head(avatar) is { } head && head)
-                passengers.Add(head.GetInstanceID());
-        var local = SemiFunc.PlayerGetLocal();
-        if (local && !Dead(local) && PlayerController.instance && OnBoard(PlayerController.instance.rb.position))
+        var rear = transform.InverseTransformPoint(rearPosition);
+
+        // Snapshot existing heads before triggering any new deaths. Late arrivals cannot join this departure.
+        foreach (var head in FindObjectsByType<PlayerDeathHead>(FindObjectsSortMode.None))
         {
-            Death.Invoke(local, [-1]);
-            if (Dead(local))
-                DeadTimer(local) = 0f;
+            if (!head || head.gameObject.scene != gameObject.scene || !Triggered(head) ||
+                !head.TryGetComponent<PhysGrabObject>(out var physical) || !physical.rb ||
+                !IsOnBoard(carriages, physical.rb.worldCenterOfMass))
+                continue;
+            ExtractionRevival.Head? revival = ExtractionRevival.TryCapture(physical, out var token) ? token : null;
+            pending.Add(new(head, null, revival, Apron(rear, pending.Count)));
+            if (head.playerAvatar)
+                ExtractionRevival.HoldWipeFor(head.playerAvatar, 5f);
+        }
+
+        var local = SemiFunc.PlayerGetLocal();
+        foreach (var avatar in FindObjectsByType<PlayerAvatar>(FindObjectsSortMode.None))
+        {
+            if (!avatar || avatar.gameObject.scene != gameObject.scene || !Spawned(avatar) || Disabled(avatar) ||
+                !IsOnBoard(carriages, BoardingPosition(avatar, local)))
+                continue;
+            pending.Add(new(null, avatar, null, Apron(rear, pending.Count)));
+            ExtractionRevival.HoldWipeFor(avatar, 5f);
+            if (!ExtractionRevival.IsDeadOrDying(avatar))
+                avatar.PlayerDeath(-1);
         }
     }
 
     private void FixedUpdate()
     {
-        if (!departed || Time.time > until || (SemiFunc.IsMultiplayer() && !PhotonNetwork.IsMasterClient))
+        if (pending.Count == 0)
             return;
-        foreach (var head in FindObjectsByType<PlayerDeathHead>(FindObjectsSortMode.None))
+        if (!HasAuthority || Time.time > until)
         {
-            if (!head || head.gameObject.scene != gameObject.scene || !Triggered(head) ||
-                (!passengers.Contains(head.GetInstanceID()) && !OnBoard(head.transform.position)) ||
-                !head.TryGetComponent<PhysGrabObject>(out var physical) || !physical.rb || physical.rb.isKinematic || !launched.Add(head.GetInstanceID()))
-                continue;
-            var local = transform.InverseTransformPoint(head.transform.position);
-            var apron = new Vector3(Mathf.Clamp(local.x, -5.7f, 5.7f), 0.72f, LiftRoom.DeckZ - baySize.z / 2f - 0.56f);
-            physical.Teleport(transform.TransformPoint(apron), physical.rb.rotation);
-            physical.rb.linearVelocity = -transform.forward * 4.2f + Vector3.up * 1.35f;
+            pending.Clear();
+            return;
         }
+        for (var i = pending.Count - 1; i >= 0; i--)
+            if (Release(pending[i]))
+                pending.RemoveAt(i);
     }
 
-    private bool OnBoard(Vector3 position)
+    private bool Release(PendingHead passenger)
     {
-        var point = transform.InverseTransformPoint(position);
-        foreach (var center in boardingCenters)
+        var head = passenger.Existing;
+        if (passenger.Casualty is { } avatar)
         {
-            var local = point - center;
-            if (local.y >= -0.15f && local.y <= baySize.y && Mathf.Abs(local.x) <= baySize.x / 2f &&
-                Mathf.Abs(local.z) <= baySize.z / 2f + 0.08f)
+            if (!ExtractionRevival.IsDeadOrDying(avatar))
+                return true;
+            head = AvatarHead(avatar);
+            if (!head || !Triggered(head))
+                return false;
+        }
+        if (!head || !Triggered(head))
+            return true;
+        // Stock repeatedly places a newly activated head until its spawn timer expires.
+        if (HeadSpawnTimer(head) > 0f || !head.TryGetComponent<PhysGrabObject>(out var physical) || !physical.rb || physical.rb.isKinematic)
+            return false;
+
+        var revival = passenger.Revival;
+        if (revival is null && ExtractionRevival.TryCapture(physical, out var ready))
+            revival = ready;
+        if (revival is { } candidate && ExtractionRevival.TryRevive(candidate, transform.TransformPoint(passenger.Exit), candidate.Actor))
+            return true;
+
+        var point = transform.TransformPoint(passenger.Exit + Vector3.up * 0.72f);
+        physical.Teleport(point, physical.rb.rotation);
+        physical.rb.linearVelocity = -transform.forward * 4.2f + Vector3.up * 1.35f;
+        return true;
+    }
+
+    private static bool HasAuthority => !SemiFunc.IsMultiplayer() || PhotonNetwork.IsMasterClient;
+
+    private static Vector3 BoardingPosition(PlayerAvatar avatar, PlayerAvatar local)
+    {
+        var tumble = Tumble(avatar);
+        if (tumble && Tumbling(tumble) && TumbleBody(tumble) is { } body && body)
+            return body.worldCenterOfMass;
+        return avatar == local && PlayerController.instance && PlayerController.instance.rb
+            ? PlayerController.instance.rb.position
+            : avatar.transform.position;
+    }
+
+    private static bool IsOnBoard(Carriage[] carriages, Vector3 position)
+    {
+        foreach (var carriage in carriages)
+        {
+            var point = carriage.Frame.InverseTransformPoint(position);
+            var size = carriage.CabinSize;
+            if (point.y >= -0.15f && point.y <= size.y && Mathf.Abs(point.x) <= size.x * 0.5f &&
+                Mathf.Abs(point.z) <= size.z * 0.5f)
                 return true;
         }
         return false;
     }
+
+    private static Vector3 Apron(Vector3 rear, int index)
+    {
+        var x = rear.x + (index % 3 - 1) * 0.8f;
+        var z = rear.z - 2.75f - index / 3 % 4 * 0.85f;
+        return new Vector3(x, 0.06f, z);
+    }
+
+    private readonly record struct PendingHead(PlayerDeathHead? Existing, PlayerAvatar? Casualty,
+        ExtractionRevival.Head? Revival, Vector3 Exit);
 }

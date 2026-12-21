@@ -113,22 +113,26 @@ internal sealed partial class LiftRoom
         if (!tramRoot)
             return;
         PlayTramDeparture(elapsed);
-        if (elapsed > 0f && !tramDeparting && passengers)
-        {
-            tramDeparting = true;
-            passengers!.Begin(tramCars.Where(car => car.Active).Select(car => car.Frame.position).ToArray(), LoadSize);
-        }
-        var move = TramDistance(elapsed);
-        tramRoot!.localPosition = new Vector3(move, 0, DeckZ);
         if (elapsed > 0f)
             SetTramDoors(Mathf.Clamp01(elapsed / 0.70f));
         else if (LevelGenerator.Instance && LevelGenerator.Instance.Generated)
             OpenBoardingDoors(MissionClock.Elapsed);
         else
             SetTramDoors(0f);
+        var move = TramDistance(elapsed);
+        if (move > 0f && !tramDeparting && passengers)
+        {
+            // Set the final door pose first, even if a frame skipped the end of the closing animation.
+            tramDeparting = true;
+            var boarding = tramCars.Where(car => car.Active)
+                .Select(car => new BaggagePassengerEjection.Carriage(car.Frame,
+                    new Vector3(car.Safety.size.x, 2.82f, LoadSize.z))).ToArray();
+            passengers!.Begin(boarding, tramCars[0].Frame.position);
+        }
+        tramRoot!.localPosition = new Vector3(move, 0, DeckZ);
         foreach (var car in tramCars)
         {
-            if (elapsed > 0f)
+            if (move > 0f)
             {
                 if (!car.InTransit)
                 {

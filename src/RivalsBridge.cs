@@ -30,6 +30,7 @@ internal static class RivalsBridge
     private static readonly Func<int, bool>? CompleteShipmentCargo = Bind<Func<int, bool>>("CompleteShipment");
     private static readonly Func<int, int[], int[], int, bool>? ReserveScaledTramCargo =
         Bind<Func<int, int[], int[], int, bool>>("ReserveTramScaled");
+    private static readonly Action<Func<bool>?>? SetPendingRevival = Bind<Action<Func<bool>?>>("SetBonusRevivalPending");
 
     internal static bool Available => SharedMission is not null && Authority is not null && Start is not null && Claimed is not null &&
         Activator is not null && Side is not null && ReserveCargo is not null && CompleteCargo is not null;
@@ -53,6 +54,7 @@ internal static class RivalsBridge
     internal static bool CompleteShipment(int sequence) => CompleteShipmentCargo?.Invoke(sequence) == true;
     internal static bool ReserveTramScaled(int actor, int[] views, int[] dollars, int factor) =>
         ReserveScaledTramCargo?.Invoke(actor, views, dollars, factor) == true;
+    internal static void SetBonusRevivalPending(Func<bool>? pending) => SetPendingRevival?.Invoke(pending);
 
     private static T? Bind<T>(string name) where T : Delegate =>
         Api?.GetMethod(name, BindingFlags.Public | BindingFlags.Static)?.CreateDelegate(typeof(T)) as T;
@@ -67,7 +69,7 @@ internal sealed class RivalsLiftNetwork : MonoBehaviour, IPunInstantiateMagicCal
     private const string SupportsTram = "expiringTramProtocol";
     private const string SupportsManual = "manualExtractProtocol";
     private const string SupportsSettlement = "weightedExtractSettlementProtocol";
-    private const int Protocol = 1;
+    private const int Protocol = 3;
     private const int ManualProtocol = 3;
     private static readonly AccessTools.FieldRef<PlayerAvatar, bool> Dead = AccessTools.FieldRefAccess<PlayerAvatar, bool>("deadSet");
     private static readonly AccessTools.FieldRef<PlayerAvatar, bool> Disabled = AccessTools.FieldRefAccess<PlayerAvatar, bool>("isDisabled");
@@ -90,16 +92,17 @@ internal sealed class RivalsLiftNetwork : MonoBehaviour, IPunInstantiateMagicCal
         if (PhotonNetwork.LocalPlayer.SetCustomProperties(new Hashtable
         {
             [SupportsLift] = Protocol,
-            [SupportsTram] = RivalsBridge.TramAvailable ? 1 : 0,
+            [SupportsTram] = RivalsBridge.TramAvailable ? Protocol : 0,
             [SupportsManual] = ManualProtocol,
+            [ExtractionRevival.CapabilityKey] = ExtractionRevival.Protocol,
             [SupportsSettlement] = RivalsBridge.SettlementAvailable ? RivalsBridge.SettlementProtocol : 0
         }))
             advertisedRoom = room;
     }
 
     internal static bool CanPlace => RivalsBridge.Available && RivalsBridge.InMission && PhotonNetwork.IsMasterClient &&
-        PhotonNetwork.CurrentRoom is { IsOpen: false, IsVisible: false } room &&
-        room.Players.Values.All(player => !player.IsInactive && player.CustomProperties[SupportsLift] is int protocol && protocol == Protocol);
+        PhotonNetwork.CurrentRoom is { IsOpen: false, IsVisible: false } &&
+        AllSupport(SupportsLift) && AllSupport(ExtractionRevival.CapabilityKey, ExtractionRevival.Protocol);
 
     internal static bool SupportsMap(Region region) =>
         region != Region.Manor || AllSupport(SupportsManual, ManualProtocol);
@@ -116,7 +119,7 @@ internal sealed class RivalsLiftNetwork : MonoBehaviour, IPunInstantiateMagicCal
         AllSupport(SupportsSettlement, RivalsBridge.SettlementProtocol);
 
     private static bool AllSupport(string key, int version = Protocol) =>
-        PhotonNetwork.CurrentRoom.Players.Values.All(player => player.CustomProperties[key] is int protocol && protocol == version);
+        PhotonNetwork.CurrentRoom.Players.Values.All(player => !player.IsInactive && player.CustomProperties[key] is int protocol && protocol == version);
 
     private static bool IsManual(ExtractionKind kind) => kind is ExtractionKind.Quantity or ExtractionKind.ValuePrecision or
         ExtractionKind.WeightPrecision or ExtractionKind.Gilded or ExtractionKind.ConveyorChutes or ExtractionKind.Balanced;
@@ -255,7 +258,8 @@ internal sealed class RivalsLiftNetwork : MonoBehaviour, IPunInstantiateMagicCal
                 stream.SendNext(drawer.Seated);
                 stream.SendNext(drawer.Ready);
                 stream.SendNext(drawer.Completed);
-                stream.SendNext(drawer.Processed);
+                stream.SendNext(drawer.ActiveSlot);
+                stream.SendNext(drawer.ActiveDrawer);
                 stream.SendNext(drawer.Recipes);
                 stream.SendNext(drawer.RecipeKeys);
             }
@@ -274,7 +278,8 @@ internal sealed class RivalsLiftNetwork : MonoBehaviour, IPunInstantiateMagicCal
                     (Quaternion)stream.ReceiveNext(), (float)stream.ReceiveNext()));
             if (lift.Kind == ExtractionKind.ConveyorChutes)
                 lift.ApplyDrawerSnapshot(new DrawerExtractSnapshot((int)stream.ReceiveNext(), (int)stream.ReceiveNext(),
-                    (int)stream.ReceiveNext(), (int)stream.ReceiveNext(), (int[])stream.ReceiveNext(), (string[])stream.ReceiveNext()));
+                    (int)stream.ReceiveNext(), (int)stream.ReceiveNext(), (int)stream.ReceiveNext(),
+                    (int[])stream.ReceiveNext(), (string[])stream.ReceiveNext()));
         }
     }
 }
@@ -284,5 +289,6 @@ internal readonly record struct LiftSnapshot(float Height, float Hatch, int Stag
 internal readonly record struct ManualExtractSnapshot(bool Ready, int Dollars, float Target, float Lower, float Upper, Quaternion Tilt,
     float CrankTravel);
 
-internal readonly record struct DrawerExtractSnapshot(int Seated, int Ready, int Completed, int Processed, int[] Recipes, string[] RecipeKeys);
+internal readonly record struct DrawerExtractSnapshot(int Seated, int Ready, int Completed, int ActiveSlot, int ActiveDrawer,
+    int[] Recipes, string[] RecipeKeys);
 

@@ -2,6 +2,19 @@
 
 The build targets the pinned Windows Mono assembly for R.E.P.O. v0.5.4. Isolated game runs use BepInExPack 5.4.2305 and redirect stock save paths to test-only locations. Unity fixtures move actual stock valuables, observe the native extraction state and reconcile currency, total haul and completion. The local run folders contain the fixture results and Unity logs under `.local/more-extract-types-standard-test`.
 
+## Extraction recovery and shaft changes
+
+- Isolated solo runs verified revival with a native death head in all eight optional extractors. Weighted also killed and revived a live occupant during a shipment. The revival fixture checked 1 HP, the head reset, and protected payout and progression. The mandatory extractors continue to use the native head-recovery step on a successful extraction.
+- Expiring passed three native cases. A rider could leave while the doors closed, a rider who remained died only after closure and revived at the rear before losing the mission, and a head already on board revived at the same apron.
+- All six shaft variants passed open and closed clearance checks. Gilded pulled a tumbling player to 12.78 m and released the player to fall when airflow stopped. A revived player fell through the open iris and landed alive at 1 HP.
+- Two Conveyor Chutes recipes paid independently in a generated Museum mission. Each drawer stayed in its slot, its two valuables left separately, and the second shipment revived a head from the tray. The idle tray did not trigger revival.
+- The Rivals regression suite passed. Live multi-client checks remain pending for replicated revival positions and a simultaneous crew wipe during extraction.
+
+## Conveyor cabinet
+
+- A generated Headman Manor mission accepted a native pair in an external drawer and snapped it into the cabinet. Ray checks found the enclosure on all six faces and the native grab target on the exposed brass pull. The trapdoors swung open and both valuables passed behind the inspection glass while the drawer stayed docked.
+- A generated Museum mission checked both Send buttons from the loading aisle, sent two valid pairs separately, and revived a native head during the second shipment. The drawer poses and mandatory progression stayed fixed.
+
 ## Recorded extraction audio (1.2.1)
 
 The Unity audio fixture loaded 36 recorded clips across all eight optional rooms. It verified the stock SFX mixer, spatial sources, loop boundaries and fades, silence when the Balanced crank is still, and quieter playback while it unwinds. The Expiring check verified separate boarding and closing sounds, a warning before departure, and one moving rail cue after the doors close. Generated solo missions also exercised two drawer payouts and a Gilded suction payout after the audio changes.
