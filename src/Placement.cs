@@ -23,12 +23,30 @@ internal static class Placement
 
     internal static void BeforeConnections(LevelGenerator __instance)
     {
+        ExtractionKind? testKind = null;
         try
         {
+            if (SoloExtractionTest.Attempted(__instance))
+                return;
             if (InspectionMode.Begin(__instance))
             {
                 if (__instance.Level.ConnectObject != null)
                     TryPlace(__instance, InspectionMode.Look(__instance.Level), inspection: true);
+                return;
+            }
+
+            if (SoloExtractionTest.TryTake(__instance, out var requested))
+            {
+                testKind = requested;
+                var generator = __instance;
+                string? problem = null;
+                if (generator.Level.ConnectObject == null || !generator.LevelParent)
+                    problem = "this mission has no native room connection.";
+                else if (generator.LevelParent.GetComponentInChildren<LiftRoom>(true))
+                    problem = "this mission already contains a bonus extraction.";
+                else if (!TryPlace(generator, InspectionMode.Look(generator.Level), inspection: false, forced: requested))
+                    problem = "this mission has no compatible native room slot.";
+                SoloExtractionTest.Report(generator, requested, problem);
                 return;
             }
 
@@ -43,17 +61,19 @@ internal static class Placement
         }
         catch (Exception error)
         {
+            if (testKind is { } failed)
+                SoloExtractionTest.Report(__instance, failed, "native room placement failed. See LogOutput.log.");
             Plugin.Log.LogError($"Bonus tile skipped: {error}");
         }
     }
 
-    private static void TryPlace(LevelGenerator generator, TileLook look, bool inspection)
+    private static bool TryPlace(LevelGenerator generator, TileLook look, bool inspection, ExtractionKind? forced = null)
     {
         if (GridField.GetValue(generator) is not object[,] tiles)
-            return;
+            return false;
         var width = LevelGenerator.TileSize * LevelGenerator.ModuleWidth;
         if (Mathf.Abs(width - LiftRoom.RoomWidth) > 0.01f)
-            return;
+            return false;
 
         var candidates = new List<Slot>();
         var layoutHash = 17;
@@ -84,52 +104,50 @@ internal static class Placement
         var random = new System.Random(layoutHash);
         if (inspection)
         {
+            var placedAny = false;
             foreach (var kind in InspectionMode.Kinds)
-            {
-                if (!InspectionMode.Needs(kind))
-                    continue;
-                while (candidates.Count > 0)
-                {
-                    var index = random.Next(candidates.Count);
-                    var slot = candidates[index];
-                    candidates.RemoveAt(index);
-                    if (LiftRules.OnlyNeighbor(slot.X, slot.Y, tiles, Occupied) == slot.Neighbor &&
-                        Install(generator, slot, look, random, kind, inspection: true))
-                        break;
-                }
-            }
-            return;
+                if (InspectionMode.Needs(kind) && TryCandidates(generator, look, tiles, candidates, random, kind, inspection: true))
+                    placedAny = true;
+            return placedAny;
         }
         var networked = SemiFunc.IsMultiplayer();
-        if (random.Next(100) >= Plugin.Appearance.Value)
-            return;
+        if (forced is null && random.Next(100) >= Plugin.Appearance.Value)
+            return false;
 
-        var selected = Plugin.Settings.Choose(Plugin.Selection, bonus: true, MissionClock.Level, random,
+        var selected = forced ?? Plugin.Settings.Choose(Plugin.Selection, bonus: true, MissionClock.Level, random,
             kind => !networked || RivalsLiftNetwork.Supports(kind));
         if (selected == ExtractionKind.StandardQuota)
-            return;
+            return false;
 
         Plugin.Log.LogDebug($"Placement: {candidates.Count} candidates on {tiles.GetLength(0)}x{tiles.GetLength(1)} grid.");
         var installed = false;
         try
         {
-            while (candidates.Count > 0)
-            {
-                var index = random.Next(candidates.Count);
-                var slot = candidates[index];
-                candidates.RemoveAt(index);
-                if (!Install(generator, slot, look, random, selected, inspection: false))
-                    continue;
-                installed = true;
-                return;
-            }
-            Plugin.Log.LogInfo($"No clear bonus room slot for {look.Name}.");
+            installed = TryCandidates(generator, look, tiles, candidates, random, selected, inspection: false);
+            if (!installed && forced is null)
+                Plugin.Log.LogInfo($"No clear bonus room slot for {look.Name}.");
+            return installed;
         }
         finally
         {
-            if (!installed)
+            if (!installed && forced is null)
                 Plugin.Selection.Cancel(selected);
         }
+    }
+
+    private static bool TryCandidates(LevelGenerator generator, TileLook look, object[,] tiles, List<Slot> candidates,
+        System.Random random, ExtractionKind kind, bool inspection)
+    {
+        while (candidates.Count > 0)
+        {
+            var index = random.Next(candidates.Count);
+            var slot = candidates[index];
+            candidates.RemoveAt(index);
+            if ((!inspection || LiftRules.OnlyNeighbor(slot.X, slot.Y, tiles, Occupied) == slot.Neighbor) &&
+                Install(generator, slot, look, random, kind, inspection))
+                return true;
+        }
+        return false;
     }
 
     private static bool Occupied(object? tile) => tile is not null && Active.GetValue(tile) is true;

@@ -89,6 +89,7 @@ public sealed class Plugin : BaseUnityPlugin
         if (patches is not null)
         {
             InspectionMode.Update();
+            SoloExtractionTest.Update();
             RivalsLiftNetwork.Advertise();
         }
     }
@@ -96,7 +97,10 @@ public sealed class Plugin : BaseUnityPlugin
     private void OnGUI()
     {
         if (patches is not null)
+        {
             InspectionMode.Draw();
+            SoloExtractionTest.Draw();
+        }
     }
 
     private void OnDestroy()

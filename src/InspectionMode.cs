@@ -7,6 +7,7 @@ namespace MoreExtractTypes;
 
 internal static class InspectionMode
 {
+    internal const int TramCountdownSeconds = 10;
     internal static readonly ExtractionKind[] Kinds = [ExtractionKind.Balanced,
         ExtractionKind.Weighted, ExtractionKind.Quantity, ExtractionKind.ValuePrecision, ExtractionKind.WeightPrecision,
         ExtractionKind.Gilded, ExtractionKind.ConveyorChutes, ExtractionKind.Expiring];
@@ -188,8 +189,17 @@ internal static class InspectionMode
     internal static void Toggle()
     {
         armed = !armed;
+        if (armed)
+            SoloExtractionTest.ClearPending();
         ShowNotice(armed ? "Extraction inspection armed for the next solo mission." : "Next-mission extraction inspection cancelled.");
         Plugin.Log.LogInfo(notice);
+    }
+
+    internal static void ClearPending()
+    {
+        if (armed)
+            noticeUntil = 0f;
+        armed = false;
     }
 
     internal static bool VisitNext()
@@ -254,7 +264,7 @@ internal static class InspectionMode
             return;
         var lift = Rooms[ExtractionKind.Expiring].Root.GetComponent<CargoLift>();
         if (lift && lift.StartInspectionCountdown())
-            ShowNotice("Expiring countdown started for this inspection.");
+            ShowNotice($"Tram leaves in {TramCountdownSeconds} seconds.");
     }
 
     internal static void Draw()
@@ -271,7 +281,7 @@ internal static class InspectionMode
                 : $"{Name(Kinds[visit])} ({Rooms[Kinds[visit]].Route})   |   {Rooms[Kinds[visit]].Doorway.Short}");
             if (visit >= 0)
                 GUI.Label(new Rect(22f, y + 48f, width - 20f, 24f), Kinds[visit] == ExtractionKind.Expiring
-                    ? "F10: next room   |   Shift+F10: return   |   Ctrl+F10: start countdown"
+                    ? $"F10: next room   |   Shift+F10: return   |   Ctrl+F10: start {TramCountdownSeconds}s countdown"
                     : "F10: next room   |   Shift+F10: return");
         }
 
@@ -286,7 +296,7 @@ internal static class InspectionMode
         noticeUntil = Time.unscaledTime + 5f;
     }
 
-    private static string Name(ExtractionKind kind) => kind switch
+    internal static string Name(ExtractionKind kind) => kind switch
     {
         ExtractionKind.ValuePrecision => "Value Precision",
         ExtractionKind.WeightPrecision => "Weight Precision",

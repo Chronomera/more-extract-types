@@ -6,6 +6,8 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../src/BalancedCrankDrive.cs" Link="BalancedCrankDrive.cs" />
+    <Compile Include="../src/ConveyorPacing.cs" Link="ConveyorPacing.cs" />
     <Compile Include="../src/LiftRules.cs" Link="LiftRules.cs" />
     <Compile Include="../src/ExtractionRules.cs" Link="ExtractionRules.cs" />
   </ItemGroup>

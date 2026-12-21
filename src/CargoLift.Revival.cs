@@ -7,6 +7,8 @@ namespace MoreExtractTypes;
 internal sealed partial class CargoLift
 {
     private const float RevivalTimeout = 2.2f;
+    private const float ShaftReturnTimeout = 6.5f;
+    private const float ShaftLandingTimeout = 4f;
     private static readonly AccessTools.FieldRef<PlayerAvatar, bool> OccupantDead =
         AccessTools.FieldRefAccess<PlayerAvatar, bool>("deadSet");
     private static readonly AccessTools.FieldRef<PlayerAvatar, bool> OccupantDisabled =
@@ -20,6 +22,8 @@ internal sealed partial class CargoLift
 
     private readonly List<HeadCargo> recovery = new();
     private readonly HashSet<PlayerAvatar> casualties = new();
+    private readonly List<ShaftCasualty> shaftReturns = new();
+    private readonly List<ShaftRider> shaftRiders = new();
     private float revivalWait;
     private float keepShaftOpenUntil;
     private int revived;
@@ -32,7 +36,7 @@ internal sealed partial class CargoLift
     {
         if (hatch == 0f || IsTram || Kind == ExtractionKind.ConveyorChutes)
             return true;
-        var clear = Time.time >= keepShaftOpenUntil && room.ShaftEntranceClear();
+        var clear = shaftReturns.Count == 0 && shaftRiders.Count == 0 && Time.time >= keepShaftOpenUntil && room.ShaftEntranceClear();
         hatch = Mathf.MoveTowards(hatch, clear ? 0f : 1f, delta * 1.55f);
         room.Hatch(hatch);
         return hatch == 0f;
@@ -66,18 +70,82 @@ internal sealed partial class CargoLift
         }
     }
 
-    private void KillOccupants(Transform frame, Vector3 size)
+    private void KillConveyorOccupants()
     {
         if (SemiFunc.PlayerGetList() is not { } players)
             return;
+        var frame = room.ConveyorThroat;
+        var size = new Vector3(0.96f, 1.68f, 0.85f);
         foreach (var avatar in players)
         {
             if (!avatar || avatar.gameObject.scene != gameObject.scene || OccupantDisabled(avatar) || OccupantDead(avatar) ||
                 casualties.Contains(avatar) || !ContainsOccupant(frame, size, OccupantPosition(avatar)))
                 continue;
             casualties.Add(avatar);
-            ExtractionRevival.HoldWipeFor(avatar, 11f);
+            var remaining = Mathf.Max(0f, room.DrawerShipmentDuration - elapsed);
+            ExtractionRevival.HoldWipeFor(avatar, remaining + RevivalTimeout + 1f);
             avatar.PlayerDeath(-1);
+        }
+    }
+
+    private void DischargeFreightRiders()
+    {
+        if (!room.HasFreightDeck || SemiFunc.PlayerGetList() is not { } players)
+            return;
+        foreach (var avatar in players)
+        {
+            if (!avatar || avatar.gameObject.scene != gameObject.scene || OccupantDisabled(avatar) || OccupantDead(avatar) ||
+                !room.InFreightDischarge(OccupantPosition(avatar)))
+                continue;
+            ExtractionRevival.HoldWipeFor(avatar, ShaftReturnTimeout);
+            shaftReturns.Add(new(avatar, Time.time + ShaftReturnTimeout, false));
+            avatar.PlayerDeath(-1);
+        }
+    }
+
+    private void UpdateShaftReturns()
+    {
+        for (var i = shaftRiders.Count - 1; i >= 0; i--)
+        {
+            var rider = shaftRiders[i];
+            if (!rider.Avatar || ExtractionRevival.IsDeadOrDying(rider.Avatar) || Time.time >= rider.Until ||
+                room.ShaftRiderClear(OccupantPosition(rider.Avatar)))
+                shaftRiders.RemoveAt(i);
+        }
+
+        for (var i = shaftReturns.Count - 1; i >= 0; i--)
+        {
+            var casualty = shaftReturns[i];
+            var avatar = casualty.Avatar;
+            if (!avatar || !ExtractionRevival.IsDeadOrDying(avatar) || Time.time >= casualty.Until)
+            {
+                ExtractionRevival.ReleaseWipeFor(avatar!);
+                shaftReturns.RemoveAt(i);
+                continue;
+            }
+            if (!ExtractionRevival.TryCapture(avatar, out var head))
+                continue;
+            var body = head.Physical.rb;
+            var headPosition = body.worldCenterOfMass;
+            if (!room.TryGetShaftReturnHeight(headPosition, out var height))
+                continue;
+            if (!body.isKinematic && Vector3.Dot(body.linearVelocity, transform.up) <= -0.65f &&
+                room.TryGetShaftRevivalPosition(headPosition, out var release) && ExtractionRevival.TryRevive(head, release, head.Actor))
+            {
+                // Let the stock fall sampler see the new position before it starts counting the remaining drop.
+                avatar.FallDamageResetSet(0.40f);
+                RecordRevival();
+                shaftRiders.Add(new(avatar, Time.time + ShaftLandingTimeout));
+                shaftReturns.RemoveAt(i);
+            }
+            else if (!casualty.Dropped && (height < LiftRoom.FreightRevivalBottom || Time.time >= casualty.Until - 2.5f))
+            {
+                // Retry once from a clear fall column if the head missed the window or caught on machinery.
+                head.Physical.Teleport(room.ShaftReturnDrop, body.rotation);
+                if (!body.isKinematic)
+                    body.linearVelocity = Vector3.zero;
+                shaftReturns[i] = casualty with { Dropped = true };
+            }
         }
     }
 
@@ -165,6 +233,10 @@ internal sealed partial class CargoLift
         foreach (var avatar in casualties)
             ExtractionRevival.ReleaseWipeFor(avatar);
         casualties.Clear();
+        foreach (var casualty in shaftReturns)
+            ExtractionRevival.ReleaseWipeFor(casualty.Avatar);
+        shaftReturns.Clear();
+        shaftRiders.Clear();
         foreach (var item in recovery)
         {
             if (item.Physical && item.Physical.rb)
@@ -184,4 +256,6 @@ internal sealed partial class CargoLift
 
     private readonly record struct HeadCargo(ExtractionRevival.Head Head, PhysGrabObject Physical, int ViewId,
         Vector3 Position, bool WasKinematic, bool DetectCollisions);
+    private readonly record struct ShaftCasualty(PlayerAvatar Avatar, float Until, bool Dropped);
+    private readonly record struct ShaftRider(PlayerAvatar Avatar, float Until);
 }

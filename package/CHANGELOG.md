@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Removed overlapping faces at Balanced's pit lining and upper walkway. The crank now raises at a steady rate during an active clockwise sweep. Heavier loads require more grab strength and unwind faster.
+- Freight platforms carry living riders during ascent. The upper unloading mechanism can kill a rider at discharge. The falling head revives inside the shaft, and the hatch waits until the rider clears it.
+- Conveyor Chutes guides a held drawer as it approaches an open socket. The drawer seats in the correct orientation and releases on a deliberate outward pull. The belt runs at a constant crawl, and each drawer pays when its final item reaches the outlet.
+- Conveyor drawers start at distinct reachable map locations in normal missions. Lost drawers return to a safe home. Shared room state carries recovery homes and dock assignments across an authority change.
+- F5 selects one bonus extractor for the next normal solo mission. F6 still opens the all-extract inspection tour and keeps its drawers at the cabinet. Ctrl+F10 starts the inspection tram's ten-second countdown.
+- All eight bonus extractors use stronger industrial warnings with distinct cues for each machine. The Conveyor motor stays quiet while running continuously.
+
 ## 1.4.0
 
 - Weighted, Quantity, Value Precision, Weight Precision, and Gilded start automatically once a qualifying load settles. Removing cargo during the warning cancels the cycle. With Zehs's ExtractionPointConfirmButton installed, these five bonus rooms use a grab-beam Confirm control. Shared Rivals rooms enable it when every player has the add-on.

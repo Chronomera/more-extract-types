@@ -1,3 +1,4 @@
+using HarmonyLib;
 using UnityEngine;
 using TMPro;
 
@@ -11,8 +12,14 @@ internal sealed partial class LiftRoom
     private const float DrawerSlotZ = 5.72f;
     private const float DrawerPullDistance = 0.16f;
     private const float DrawerDockGrace = 0.40f;
+    private const float DrawerGuideStart = -1.16f;
+    private const float DrawerGuideFull = -0.63f;
+    private const float DrawerLatchDepth = -0.40f;
+    private const float DrawerBeamMotion = 0.002f;
     private const float DockClosureClosed = 0.471f;
     private const float DockClosureOpen = 0.733f;
+    private static readonly AccessTools.FieldRef<PhysGrabber, int> GrabRevision =
+        AccessTools.FieldRefAccess<PhysGrabber, int>("grabRevision");
     private readonly List<Drawer> drawers = new();
     private readonly List<DrawerSlot> drawerSlots = new();
     private readonly List<ValuableItem> drawerContents = new(3);
@@ -73,6 +80,7 @@ internal sealed partial class LiftRoom
     internal void UpdateDrawers()
     {
         DrawerRejection = null;
+        InitializeDrawerHomes();
         InitializeDrawerRecipes();
         foreach (var drawer in drawers)
         {
@@ -85,13 +93,9 @@ internal sealed partial class LiftRoom
                 continue;
             }
 
-            var at = machinery.InverseTransformPoint(drawer.Body.position);
-            if (Mathf.Abs(at.x) > 20f || Mathf.Abs(at.z) > 20f || at.y < -5f)
-            {
-                drawer.Physical.Teleport(machinery.TransformPoint(drawer.Home), machinery.rotation);
-                drawer.LastReleased = null;
+            if (RecoverLostDrawer(drawer, holder))
                 continue;
-            }
+            var at = machinery.InverseTransformPoint(drawer.Body.position);
             if (drawer.LastReleased is { } released)
             {
                 var separation = at - released.Position;
@@ -100,19 +104,45 @@ internal sealed partial class LiftRoom
                 drawer.LastReleased = null;
             }
 
-            var aim = holder ? DrawerGrabTarget(drawer, holder!) : at;
+            var aim = at;
+            var beamTravel = Vector3.zero;
+            if (holder)
+            {
+                var beam = DrawerBeamPosition(holder!);
+                beamTravel = SampleDrawerBeam(drawer, holder!, beam, out _);
+                aim = beam - machinery.InverseTransformDirection(drawer.Body.rotation * holder!.localGrabPosition);
+            }
+            else
+                drawer.BeamHolder = null;
+
+            var velocity = machinery.InverseTransformDirection(drawer.Body.linearVelocity);
             for (var slotIndex = 0; slotIndex < drawerSlots.Count; slotIndex++)
             {
                 var slot = drawerSlots[slotIndex];
+                if (!DrawerSocketAvailable(slotIndex) || slot.Drawer is not null)
+                    continue;
+
                 var delta = at - slot.Position;
                 var target = aim - slot.Position;
-                if ((AvailableDrawerMask & ~CompletedDrawerMask & (1 << slotIndex)) == 0 || slot.Drawer is not null ||
-                    Mathf.Abs(delta.x) > 0.29f || delta.y is < -0.20f or > 0.36f ||
-                    delta.z is < -0.62f or > 0.15f || Mathf.Abs(target.x) > 0.34f || Mathf.Abs(target.y) > 0.39f ||
-                    target.z < -0.24f || target.z < delta.z - 0.10f ||
-                    Vector3.Dot(drawer.Body.rotation * Vector3.up, machinery.up) < 0.82f ||
-                    Vector3.Dot(drawer.Body.rotation * Vector3.forward, machinery.forward) < 0.78f)
+                if (Mathf.Abs(delta.x) > 0.44f || delta.y is < -0.32f or > 0.43f ||
+                    delta.z is < DrawerGuideStart or > 0.12f || Mathf.Abs(target.x) > 0.43f || Mathf.Abs(target.y) > 0.43f ||
+                    beamTravel.z < -DrawerBeamMotion || LeavingDrawerSlot(target, beamTravel))
                     continue;
+
+                var up = drawer.Body.rotation * Vector3.up;
+                var forward = drawer.Body.rotation * Vector3.forward;
+                var upright = Vector3.Dot(up, machinery.up);
+                var facing = Vector3.Dot(forward, machinery.forward);
+                if (Mathf.Abs(delta.x) > 0.20f || delta.y is < -0.14f or > 0.25f ||
+                    delta.z < DrawerLatchDepth || Mathf.Abs(target.x) > 0.27f || Mathf.Abs(target.y) > 0.32f ||
+                    target.z < -0.23f || target.z < delta.z - 0.06f || upright < 0.91f || facing < 0.93f)
+                {
+                    if (holder && target.z > delta.z + 0.04f && upright > 0.63f && facing > 0.52f &&
+                        (beamTravel.z > DrawerBeamMotion || velocity.z > 0.035f))
+                        GuideDrawer(drawer.Body, delta, velocity, up, forward);
+                    continue;
+                }
+
                 if (ReadDrawerContents(drawer) is { } rejection)
                 {
                     DrawerRejection ??= rejection;
@@ -123,6 +153,23 @@ internal sealed partial class LiftRoom
             }
         }
         RefreshDrawerReadiness();
+    }
+
+    private static bool LeavingDrawerSlot(Vector3 target, Vector3 beamTravel) =>
+        (Mathf.Abs(target.x) > 0.17f && beamTravel.x * Mathf.Sign(target.x) > DrawerBeamMotion) ||
+        (Mathf.Abs(target.y) > 0.20f && beamTravel.y * Mathf.Sign(target.y) > DrawerBeamMotion);
+
+    private void GuideDrawer(Rigidbody body, Vector3 offset, Vector3 velocity, Vector3 up, Vector3 forward)
+    {
+        if (body.isKinematic)
+            return;
+        var strength = Mathf.InverseLerp(DrawerGuideStart, DrawerGuideFull, offset.z);
+        var centering = new Vector3(-offset.x * 13f - velocity.x * 2.4f, (0.025f - offset.y) * 11f - velocity.y * 2.2f, 0f);
+        var straightening = (Vector3.Cross(up, machinery.up) + Vector3.Cross(forward, machinery.forward)) * 18f -
+            body.angularVelocity * 2.5f;
+        // The player supplies all insertion travel. These forces only guide the drawer across and around the opening.
+        body.AddForce(machinery.TransformDirection(Vector3.ClampMagnitude(centering, 4.2f)) * strength, ForceMode.Acceleration);
+        body.AddTorque(Vector3.ClampMagnitude(straightening, 10f) * strength, ForceMode.Acceleration);
     }
 
     private void SeatDrawer(Drawer drawer, DrawerSlot slot, bool readyOnDock)
@@ -142,14 +189,16 @@ internal sealed partial class LiftRoom
             drawer.Body.linearVelocity = Vector3.zero;
             drawer.Body.angularVelocity = Vector3.zero;
         }
-        // Freeze the seat without disabling native grab input. The beam can pull the drawer free.
+        // A kinematic seat still accepts the native beam but ignores its physical torque.
         drawer.FreeConstraints = drawer.Body.constraints;
+        drawer.FreeKinematic = drawer.Body.isKinematic;
         drawer.Body.constraints = RigidbodyConstraints.FreezeAll;
         drawer.Physical.Teleport(to.position, to.rotation);
+        drawer.Body.isKinematic = true;
         drawer.Slot = slot;
         drawer.DockSettlesAt = Time.fixedTime + DrawerDockGrace;
         drawer.ReadyOnDock = readyOnDock;
-        drawer.PullHolder = null;
+        drawer.BeamHolder = null;
         slot.Drawer = drawer;
         SetDockClosure(slot, true);
         PlayDrawerHandling(slot.Position, seated: true);
@@ -157,22 +206,32 @@ internal sealed partial class LiftRoom
 
     private void UpdateSeatedDrawer(Drawer drawer, DrawerSlot slot, PhysGrabber? holder)
     {
-        if (drawer.IsSettling || (activeDrawerSlot >= 0 && drawerSlots[activeDrawerSlot] == slot))
-            return;
-        if (!holder)
+        var seat = machinery.TransformPoint(slot.Position);
+        var direction = machinery.rotation;
+        if ((drawer.Body.position - seat).sqrMagnitude > 0.000004f || (drawer.Frame.position - seat).sqrMagnitude > 0.000004f ||
+            Quaternion.Angle(drawer.Body.rotation, direction) > 0.35f || Quaternion.Angle(drawer.Frame.rotation, direction) > 0.35f)
         {
-            drawer.PullHolder = null;
+            // The native teleport updates both physics and Photon interpolation; keep both facing the cabinet.
+            drawer.Physical.Teleport(seat, direction);
+            drawer.BeamHolder = null;
+        }
+        if (!holder || drawer.IsSettling || (activeDrawerSlot >= 0 && drawerSlots[activeDrawerSlot] == slot))
+        {
+            drawer.BeamHolder = null;
             return;
         }
-        var target = DrawerGrabTarget(drawer, holder!).z;
-        if (drawer.PullHolder != holder)
+
+        var beam = DrawerBeamPosition(holder!);
+        SampleDrawerBeam(drawer, holder!, beam, out var newGrab);
+        var pull = drawer.PullBaseline - beam;
+        var sideways = Mathf.Max(0.12f, pull.z);
+        if (newGrab || pull.z <= 0f || pull.x * pull.x + pull.y * pull.y > sideways * sideways)
         {
-            // Teleporting the drawer can leave the beam behind its new seat. Measure a fresh pull after settling.
-            drawer.PullHolder = holder;
-            drawer.PullBaseline = Mathf.Min(slot.Position.z, target);
+            // Ignore the offset of a newly attached beam or a sideways sweep. Measure only fresh outward travel.
+            drawer.PullBaseline = beam;
             return;
         }
-        if (target <= drawer.PullBaseline - DrawerPullDistance)
+        if (pull.z >= DrawerPullDistance)
             UnseatDrawer(drawer, slot);
     }
 
@@ -184,19 +243,19 @@ internal sealed partial class LiftRoom
         if (!room)
             return;
         var drawer = room.drawers.Find(value => value.Physical == __1);
-        if (drawer?.Slot is { } slot && !drawer.IsSettling &&
-            (room.activeDrawerSlot < 0 || room.drawerSlots[room.activeDrawerSlot] != slot))
-            room.UnseatDrawer(drawer, slot);
+        if (drawer is not null)
+            drawer.BeamHolder = null;
     }
 
     private void UnseatDrawer(Drawer drawer, DrawerSlot slot)
     {
         SetDockClosure(slot, false);
         drawer.Body.constraints = drawer.FreeConstraints;
+        drawer.Body.isKinematic = drawer.FreeKinematic;
         drawer.Body.WakeUp();
         drawer.Slot = null;
         drawer.LastReleased = slot;
-        drawer.PullHolder = null;
+        drawer.BeamHolder = null;
         slot.Drawer = null;
         slot.Indicator.sharedMaterial = slot.Open;
         PlayDrawerHandling(slot.Position, seated: false);
@@ -214,11 +273,28 @@ internal sealed partial class LiftRoom
     {
         var local = PhysGrabber.instance;
         return local && local.grabbed && local.grabbedObjectTransform == drawer.Frame
-            ? local : drawer.Physical.playerGrabbing.FirstOrDefault(holder => holder && holder != local);
+            ? local : drawer.Physical.playerGrabbing.FirstOrDefault(holder =>
+                holder && holder != local && holder.grabbed && holder.grabbedObjectTransform == drawer.Frame);
     }
 
-    private Vector3 DrawerGrabTarget(Drawer drawer, PhysGrabber holder) =>
-        machinery.InverseTransformPoint(holder.physGrabPointPullerPosition - drawer.Body.rotation * holder.localGrabPosition);
+    private Vector3 DrawerBeamPosition(PhysGrabber holder)
+    {
+        // The local grab initializes the puller Transform before its cached network field is updated.
+        var point = holder.isLocal && holder.physGrabPointPuller
+            ? holder.physGrabPointPuller.position : holder.physGrabPointPullerPosition;
+        return machinery.InverseTransformPoint(point);
+    }
+
+    private static Vector3 SampleDrawerBeam(Drawer drawer, PhysGrabber holder, Vector3 point, out bool newGrab)
+    {
+        var revision = GrabRevision(holder);
+        newGrab = drawer.BeamHolder != holder || drawer.BeamRevision != revision;
+        var change = newGrab ? Vector3.zero : point - drawer.LastBeamPosition;
+        drawer.BeamHolder = holder;
+        drawer.BeamRevision = revision;
+        drawer.LastBeamPosition = point;
+        return change;
+    }
 
     internal void StartDrawerShipment(int index)
     {
@@ -291,16 +367,22 @@ internal sealed partial class LiftRoom
         internal Transform Frame { get; } = frame;
         internal Rigidbody Body { get; } = body;
         internal PhysGrabObject Physical { get; } = physical;
-        internal Vector3 Home { get; } = home;
+        internal Vector3 CabinetHome { get; } = home;
+        internal Pose Home { get; set; } = new(home, Quaternion.identity);
+        internal Module? HomeModule { get; set; }
+        internal float RecoverAfter { get; set; }
         internal Transform[] Hinges { get; } = hinges;
         internal DrawerSlot? Slot { get; set; }
         internal DrawerSlot? LastReleased { get; set; }
         internal float DockSettlesAt { get; set; }
         internal bool IsSettling => Time.fixedTime < DockSettlesAt;
         internal bool ReadyOnDock { get; set; }
-        internal PhysGrabber? PullHolder { get; set; }
-        internal float PullBaseline { get; set; }
+        internal PhysGrabber? BeamHolder { get; set; }
+        internal int BeamRevision { get; set; }
+        internal Vector3 LastBeamPosition { get; set; }
+        internal Vector3 PullBaseline { get; set; }
         internal RigidbodyConstraints FreeConstraints { get; set; }
+        internal bool FreeKinematic { get; set; }
     }
 
     private sealed class DrawerSlot(Vector3 position, Renderer indicator, Material open, Material closed, DrawerControls controls,

@@ -1,4 +1,5 @@
 using UnityEngine;
+using BeamPosition = System.Numerics.Vector2;
 
 namespace MoreExtractTypes;
 
@@ -14,12 +15,13 @@ internal sealed partial class LiftRoom
     private const float RampCenterZ = -3.95f;
     private const float RampInnerRadius = 0.94f;
     private const float RampOuterRadius = 2.28f;
+    private const float GuardRailWidth = 0.085f;
     private const float CrankDegreesPerProgress = 1_080f * (BalancedRise / Travel) / Travel;
-    private const float EmptyCradleMass = 5f;
-    private const float CrankLeverage = 0.11f;
+    private static readonly Vector3 CrankAxle = new(3.56f, 1.28f, -3.12f);
     private PhysGrabObject? crank;
+    private PhysGrabber? crankHolder;
+    private BalancedCrankDrive crankDrive;
     private Transform? crankDriveWheel;
-    private float lastCrankAngle;
 
     private void BuildBalancedFloor(Material floor, Material paint)
     {
@@ -28,6 +30,8 @@ internal sealed partial class LiftRoom
         const float openingRight = -2.25f;
         const float openingNear = -6.38f;
         const float openingFar = -1.49f;
+        const float slabThickness = 0.18f;
+        const float liningThickness = 0.24f;
         var pitFront = DeckZ - LoadSize.z * 0.5f - CradleLoadingGap;
         var lining = Material(new Color32(48, 53, 60, 255));
         var railing = Material(new Color32(113, 117, 121, 255));
@@ -45,26 +49,28 @@ internal sealed partial class LiftRoom
         Floor("Spiral upper landing", RampCenterX + RampInnerRadius, openingRight, openingNear, RampCenterZ);
 
         var depth = -BalancedPitFloorY;
+        var liningDepth = depth - slabThickness;
+        var passageLength = pitFront - openingNear;
         foreach (var side in new[] { -1, 1 })
         {
-            var x = side * (PitHalfWidth + 0.12f);
-            Box(transform, "Pit side wall", new(x, -depth * 0.5f, (pitFront + PitBack) * 0.5f),
-                new(0.24f, depth, PitBack - pitFront), lining);
+            var x = side * (PitHalfWidth + liningThickness * 0.5f);
+            LiningWall("Pit side wall", new(x, (pitFront + PitBack) * 0.5f), new(liningThickness, PitBack - pitFront));
             Guard(new(x, 0f, pitFront + 0.10f), new(x, 0f, PitBack - 0.10f), 4);
             Lamp(new(side * (PitHalfWidth - 0.25f), -1.6f, 3.35f), new Color(1f, 0.73f, 0.43f), 7.5f).intensity = 1.65f;
         }
-        LowerWall("Pit rear wall", -PitHalfWidth, PitHalfWidth, PitBack + 0.12f);
-        LowerWall("Pit front wall", openingRight, PitHalfWidth, pitFront - 0.12f);
-        LowerWall("Ramp alcove front", openingLeft, openingRight, openingNear - 0.12f);
-        Box(transform, "Ramp alcove side", new(openingLeft - 0.12f, -depth * 0.5f, (openingNear + pitFront) * 0.5f),
-            new(0.24f, depth, pitFront - openingNear), lining);
-        Box(transform, "Ramp passage side", new(openingRight + 0.12f, -depth * 0.5f, (openingNear + pitFront) * 0.5f),
-            new(0.24f, depth, pitFront - openingNear), lining);
+        EndWall("Pit rear wall", -PitHalfWidth, PitHalfWidth, PitBack + liningThickness * 0.5f);
+        // The passage wall already fills this corner. Butt the front wall against its side.
+        EndWall("Pit front wall", openingRight + liningThickness, PitHalfWidth, pitFront - liningThickness * 0.5f);
+        EndWall("Ramp alcove front", openingLeft, openingRight, openingNear - liningThickness * 0.5f);
+        LiningWall("Ramp alcove side", new(openingLeft - liningThickness * 0.5f, (openingNear + pitFront) * 0.5f),
+            new(liningThickness, passageLength));
+        LiningWall("Ramp passage side", new(openingRight + liningThickness * 0.5f, (openingNear + pitFront) * 0.5f),
+            new(liningThickness, passageLength));
 
         Guard(new(openingLeft, 0f, openingFar), new(openingRight, 0f, openingFar), 3);
-        Guard(new(openingRight, 0f, openingFar), new(openingRight, 0f, RampCenterZ), 2);
+        Guard(new(openingRight, 0f, openingFar), new(openingRight, 0f, RampCenterZ), 2, joinedStart: true);
         Guard(new(openingLeft, 0f, openingNear), new(RampCenterX + RampInnerRadius, 0f, openingNear), 2);
-        Guard(new(RampCenterX + RampInnerRadius, 0f, openingNear), new(RampCenterX + RampInnerRadius, 0f, RampCenterZ), 2);
+        Guard(new(RampCenterX + RampInnerRadius, 0f, openingNear), new(RampCenterX + RampInnerRadius, 0f, RampCenterZ), 2, joinedStart: true);
         Box(transform, "Loading walkway edge stripe", new(0f, 0.01f, pitFront - 0.15f),
             new(PitHalfWidth * 2f, 0.018f, 0.18f), paint, false);
         Lamp(new(-3.78f, -2.8f, -1.65f), new Color(0.80f, 0.96f, 0.64f), 6.5f).intensity = 2.1f;
@@ -76,18 +82,29 @@ internal sealed partial class LiftRoom
         BuildSpiralRamp(paint, railing);
 
         void Floor(string name, float left, float right, float near, float far) =>
-            NavigationFloor(ShellBox(name, new((left + right) * 0.5f, -0.09f, (near + far) * 0.5f),
-                new(right - left, 0.18f, far - near), floor));
+            NavigationFloor(ShellBox(name, new((left + right) * 0.5f, -slabThickness * 0.5f, (near + far) * 0.5f),
+                new(right - left, slabThickness, far - near), floor));
 
-        void LowerWall(string name, float left, float right, float z) =>
-            Box(transform, name, new((left + right) * 0.5f, -depth * 0.5f, z),
-                new(right - left, depth, 0.24f), lining);
+        void EndWall(string name, float left, float right, float z) =>
+            LiningWall(name, new((left + right) * 0.5f, z), new(right - left, liningThickness));
 
-        void Guard(Vector3 from, Vector3 to, int spans)
+        void LiningWall(string name, Vector2 center, Vector2 size)
         {
-            Rail(transform, "Walkway guardrail", from, to, 0.91f, railing, overlap: 0f);
-            Rail(transform, "Walkway midrail", from, to, 0.45f, railing, overlap: 0f);
-            for (var i = 0; i <= spans; i++)
+            // The slab owns its top and edge faces. The lining ends at its underside.
+            var wall = Box(transform, name, new(center.x, BalancedPitFloorY + liningDepth * 0.5f, center.y),
+                new(size.x, liningDepth, size.y), lining);
+            var collider = wall.GetComponent<BoxCollider>();
+            collider.center = Vector3.up * (slabThickness * 0.5f / liningDepth);
+            collider.size = new(1f, depth / liningDepth, 1f);
+        }
+
+        void Guard(Vector3 from, Vector3 to, int spans, bool joinedStart = false)
+        {
+            // The perpendicular rail and post already occupy the corner.
+            var railStart = joinedStart ? Vector3.MoveTowards(from, to, GuardRailWidth * 0.5f) : from;
+            Rail(transform, "Walkway guardrail", railStart, to, 0.91f, railing, overlap: 0f);
+            Rail(transform, "Walkway midrail", railStart, to, 0.45f, railing, overlap: 0f);
+            for (var i = joinedStart ? 1 : 0; i <= spans; i++)
                 Box(transform, "Walkway rail post", Vector3.Lerp(from, to, (float)i / spans) + Vector3.up * 0.47f,
                     new(0.08f, 0.94f, 0.08f), railing);
         }
@@ -146,13 +163,13 @@ internal sealed partial class LiftRoom
     {
         var span = to - from;
         var rail = Box(parent, name, (from + to) * 0.5f + Vector3.up * height,
-            new(0.085f, 0.09f, span.magnitude + overlap), material);
+            new(GuardRailWidth, 0.09f, span.magnitude + overlap), material);
         rail.localRotation = Quaternion.LookRotation(span, Vector3.up);
     }
 
     private void BuildCrank(Material steel, Material paint, Material dark, bool shared)
     {
-        var axle = new Vector3(3.56f, 1.28f, -3.12f);
+        var axle = CrankAxle;
         Box(machinery, "Crank pedestal", new(axle.x, 0.63f, axle.z + 0.37f), new(0.52f, 1.26f, 0.40f), steel);
         Box(machinery, "Crank gearbox", axle + Vector3.forward * 0.30f, new(0.52f, 0.43f, 0.40f), dark);
         BuildCrankTransmission(axle, steel, paint, dark);
@@ -161,12 +178,8 @@ internal sealed partial class LiftRoom
         var body = wheel.gameObject.AddComponent<Rigidbody>();
         body.mass = 1.8f;
         body.useGravity = false;
-        body.angularDamping = 1.45f;
-        body.maxAngularVelocity = 7f;
-        var hinge = wheel.gameObject.AddComponent<HingeJoint>();
-        hinge.axis = Vector3.forward;
-        hinge.autoConfigureConnectedAnchor = false;
-        hinge.connectedAnchor = wheel.position;
+        body.isKinematic = true;
+        body.constraints = RigidbodyConstraints.FreezePosition;
 
         const float radius = 0.66f;
         const int sides = 16;
@@ -228,30 +241,42 @@ internal sealed partial class LiftRoom
 
     internal CrankInput AdvanceCrank(float height, float supportedMass, bool shared)
     {
-        if (!crank || !crank.rb || crank.rb.isKinematic)
+        if (!crank || !crank.rb || !crank.spawned)
             return new CrankInput(height, 0);
         var body = crank.rb;
-        var held = crank.grabbed || crank.grabbedLocal || crank.playerGrabbing.Exists(holder => holder);
-        var angle = (Quaternion.Inverse(machinery.rotation) * body.rotation).eulerAngles.z;
-        var clockwise = Mathf.Clamp(-Mathf.DeltaAngle(lastCrankAngle, angle), -40f, 40f);
-        var driven = height + (held ? clockwise : Mathf.Min(clockwise, 0f)) / CrankDegreesPerProgress;
-        var next = Mathf.Clamp(driven, 0f, Travel);
+        // The native beam registers input while the gearbox drives the wheel's physics pose.
+        if (!body.isKinematic)
+            body.isKinematic = true;
 
-        var axle = machinery.forward;
-        var angularSpeed = Vector3.Dot(body.angularVelocity, axle);
-        if ((!held && clockwise > 0f) || !Mathf.Approximately(next, driven))
+        var local = PhysGrabber.instance;
+        var holdingLocally = local && local.grabbed && local.grabbedObjectTransform == crank.transform;
+        var holder = crankHolder;
+        if (!holder || (holder == local ? !holdingLocally : !crank.playerGrabbing.Contains(holder!)))
+            holder = holdingLocally ? local : crank.playerGrabbing.FirstOrDefault(grabber => grabber && grabber != local);
+        if (holder != crankHolder)
         {
-            angle = -next * CrankDegreesPerProgress;
-            body.rotation = machinery.rotation * Quaternion.AngleAxis(angle, Vector3.forward);
+            crankHolder = holder;
+            crankDrive = default;
         }
-        lastCrankAngle = angle;
-        if ((angularSpeed < 0f && (!held || next >= Travel)) || (angularSpeed > 0f && next <= 0f))
-            body.angularVelocity -= axle * angularSpeed;
+        BeamPosition? beam = null;
+        var strength = 0f;
+        if (holder)
+        {
+            var relative = machinery.InverseTransformPoint(holder!.physGrabPointPullerPosition) - CrankAxle;
+            beam = new(relative.x, relative.y);
+            strength = holder.grabStrength;
+        }
 
-        // Gravity back-drives the shaft. Native grab strength supplies the opposing torque.
-        if (held || next > 0f)
-            body.AddTorque(axle * (Physics.gravity.magnitude * CrankLeverage * (EmptyCradleMass + supportedMass)), ForceMode.Force);
-        return new CrankInput(next, shared && held && next > height ? RivalsBridge.Actor(crank) : 0);
+        var turn = crankDrive.Step(beam, strength, supportedMass, Time.fixedDeltaTime);
+        var next = Mathf.Clamp(height + turn / CrankDegreesPerProgress, 0f, Travel);
+        var axle = machinery.TransformPoint(CrankAxle);
+        var rotation = machinery.rotation * Quaternion.AngleAxis(-next * CrankDegreesPerProgress, Vector3.forward);
+        // Apply the rigidbody and rendered pose together so the stock beam stays on the moving wheel.
+        body.position = axle;
+        body.rotation = rotation;
+        body.transform.SetPositionAndRotation(axle, rotation);
+        var actor = shared && next > height && holder && holder!.photonView ? holder.photonView.OwnerActorNr : 0;
+        return new CrankInput(next, actor);
     }
 
     internal readonly record struct CrankInput(float Height, int Actor);

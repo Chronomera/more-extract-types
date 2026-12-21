@@ -28,6 +28,8 @@ Expect(LiftRules.NativeCredit(1_000), 1);
 Expect(LiftRules.NativeCredit(2_899), 2);
 Console.WriteLine("20 checks passed for map eligibility, optional fallback, placement topology, and native payout units.");
 ExtractionChecks.Run();
+BalancedCrankChecks.Run();
+ConveyorPacingChecks.Run();
 
 static bool IsOccupied(bool tile) => tile;
 

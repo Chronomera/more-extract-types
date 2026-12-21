@@ -6,6 +6,8 @@ internal sealed partial class LiftRoom
 {
     private const int CrankTeeth = 30;
     private const int RecordedSampleRate = 24_000;
+    private const float AlarmPeak = 0.78f;
+    private const float AlarmGain = 0.94f;
     private AudioClip[] crankRatchet = [];
     private AudioClip[] crankChain = [];
     private int crankTooth;
@@ -112,40 +114,75 @@ internal sealed partial class LiftRoom
     {
         var at = kind switch
         {
-            ExtractionKind.ConveyorChutes => new Vector3(0f, 2.35f, DrawerSlotZ - 2f),
+            ExtractionKind.ConveyorChutes => new Vector3(0f, 2.35f, DrawerSlotZ - 3.3f),
             ExtractionKind.Expiring => new Vector3(0f, 2.45f, DeckZ - 2.1f),
             _ => new Vector3(0f, 2.4f, -2.6f)
         };
-        alarm = CreateMachineSource(transform, "Extraction safety warning", at, 0.65f, 3.2f, 22f);
-        alarm.clip = BuildWarningClip(kind);
+        alarm = CreateMachineSource(transform, "Extraction safety warning", at, AlarmGain, 5.2f, 24f);
+        alarm.clip = CreateAudioClip($"{kind} safety horn", SynthesizeWarning(kind));
         engagement = CreateMachineSource(effects.transform, "Extraction mechanism engage", Vector3.zero,
             effects.volume * 0.74f, effects.minDistance, effects.maxDistance);
         engagement.clip = warning;
     }
 
-    private AudioClip BuildWarningClip(ExtractionKind kind)
+    private static float[] SynthesizeWarning(ExtractionKind kind)
     {
-        var spacing = kind switch
+        // Three strikes identify the warning. Each machine has its own horn, enclosure and cadence.
+        var tone = kind switch
         {
-            ExtractionKind.Expiring => 0.90f,
-            ExtractionKind.Balanced or ExtractionKind.ConveyorChutes => 0.33f,
-            _ => 0.39f
+            ExtractionKind.Quantity => new AlarmTone(351f, -0.09f, 0.378f, 0.277f, 0.23f, 0.36f, 0.17f, 0.88f),
+            ExtractionKind.ValuePrecision => new(416f, 0.17f, 0.366f, 0.254f, 0.14f, 0.13f, 0.37f, 1.08f),
+            ExtractionKind.WeightPrecision => new(236f, -0.07f, 0.430f, 0.310f, 0.40f, 0.17f, 0.38f, 0.94f),
+            ExtractionKind.Gilded => new(271f, 0.09f, 0.411f, 0.322f, 0.40f, 0.20f, 0.23f, 1.11f),
+            ExtractionKind.ConveyorChutes => new(379f, -0.12f, 0.315f, 0.230f, 0.18f, 0.24f, 0.31f, 0.91f),
+            ExtractionKind.Balanced => new(302f, -0.17f, 0.356f, 0.283f, 0.30f, 0.12f, 0.43f, 0.84f),
+            ExtractionKind.Expiring => new(216f, 0.06f, 0.950f, 0.340f, 0.49f, 0.29f, 0.13f, 0.79f),
+            _ => new(287f, -0.16f, 0.421f, 0.307f, 0.35f, 0.22f, 0.27f, 0.95f)
         };
-        var recorded = ReadRecordedSamples("Machines", "Caution");
-        var pulseStart = Mathf.RoundToInt(0.09f * RecordedSampleRate);
-        var pulseLength = Mathf.RoundToInt(0.255f * RecordedSampleRate);
-        var step = Mathf.RoundToInt(spacing * RecordedSampleRate);
-        var samples = new float[2 * step + pulseLength];
-        for (var frame = 0; frame < pulseLength; frame++)
+        var pulse = Mathf.RoundToInt(tone.Length * RecordedSampleRate);
+        var stride = Mathf.RoundToInt(tone.Spacing * RecordedSampleRate);
+        var samples = new float[2 * stride + pulse];
+        var noise = new System.Random(4_831 + (int)kind * 83);
+        WriteAlarmStrike(samples, 0, pulse, tone, tone.Frequency, 1f, noise);
+        WriteAlarmStrike(samples, stride, pulse, tone, tone.Frequency * 0.975f, 0.86f, noise);
+        WriteAlarmStrike(samples, 2 * stride, pulse, tone, tone.Frequency * tone.FinalPitch, 0.96f, noise);
+        return samples;
+    }
+
+    private static void WriteAlarmStrike(float[] samples, int start, int length, AlarmTone tone, float frequency,
+        float accent, System.Random noise)
+    {
+        const float cycle = 2f * MathF.PI;
+        var fastAir = 0f;
+        var slowAir = 0f;
+        var peak = 0f;
+        for (var frame = 0; frame < length; frame++)
         {
-            var attack = frame / (0.012f * RecordedSampleRate);
-            var release = (pulseLength - 1 - frame) / (0.070f * RecordedSampleRate);
-            var sample = recorded[pulseStart + frame] * Mathf.Min(1f, Mathf.Min(attack, release));
-            samples[frame] = sample;
-            samples[step + frame] = sample * 0.92f;
-            samples[2 * step + frame] = sample * 0.96f;
+            var seconds = frame / (float)RecordedSampleRate;
+            var progress = frame / (float)(length - 1);
+            var phase = cycle * frequency * seconds * (1f + 0.5f * tone.Sweep * progress) +
+                0.17f * MathF.Sin(cycle * 8.2f * seconds);
+            var horn = 0.62f * MathF.Sin(phase) + 0.20f * MathF.Sin(2f * phase + 0.22f) +
+                0.27f * MathF.Sin(3f * phase + 0.11f) + 0.10f * MathF.Sin(4f * phase + 0.33f) +
+                0.08f * MathF.Sin(5f * phase + 0.54f);
+            var housing = tone.Body * (0.63f * MathF.Sin(0.74f * phase + 0.27f) + 0.37f * MathF.Sin(1.48f * phase));
+            var grain = (float)(2.0 * noise.NextDouble() - 1.0);
+            fastAir += (grain - fastAir) * 0.36f;
+            slowAir += (fastAir - slowAir) * 0.075f;
+            var breath = tone.Air * (fastAir - slowAir);
+            var metal = tone.Metal * MathF.Exp(-22f * seconds) *
+                (0.62f * MathF.Sin(3.27f * phase) + 0.38f * MathF.Sin(5.42f * phase));
+            var attack = seconds / 0.018f;
+            var release = (length - 1 - frame) / (0.050f * RecordedSampleRate);
+            var envelope = MathF.Min(1f, MathF.Min(attack, release));
+            var sample = envelope * MathF.Tanh(1.95f * (horn + housing + breath + metal));
+            samples[start + frame] = sample;
+            peak = MathF.Max(peak, MathF.Abs(sample));
         }
-        return CreateAudioClip("Extraction caution pulses", samples);
+
+        var level = AlarmPeak * accent / peak;
+        for (var frame = 0; frame < length; frame++)
+            samples[start + frame] *= level;
     }
 
     private static float[] ReadRecordedSamples(string collection, string name)
@@ -255,7 +292,7 @@ internal sealed partial class LiftRoom
 
     internal void Drive(bool running)
     {
-        if (motor.loop && !driveFollowsSuction)
+        if (motor.loop && !driveFollowsSuction && roomKind != ExtractionKind.ConveyorChutes)
             SetDriveVolume(running ? driveGain : 0f);
     }
 
@@ -300,6 +337,12 @@ internal sealed partial class LiftRoom
 
     private void LateUpdate()
     {
+        if (roomKind == ExtractionKind.ConveyorChutes)
+        {
+            MoveBelt();
+            if (motor && !motor.isPlaying)
+                SetDriveVolume(driveGain);
+        }
         if (!motor || !motor.loop || !motor.isPlaying)
             return;
         var seconds = driveTarget > motor.volume ? 0.18f : 0.34f;
@@ -325,4 +368,6 @@ internal sealed partial class LiftRoom
     }
 
     private readonly record struct MachineAudio(string Warning, string Motion, string? Arrival, string? Latch, float Gain);
+    private readonly record struct AlarmTone(float Frequency, float Sweep, float Spacing, float Length,
+        float Body, float Air, float Metal, float FinalPitch);
 }

@@ -12,8 +12,8 @@ Optional rooms use the map's wall, floor and ceiling materials, with regional ar
 | Value Precision | The combined current value must be within the displayed range. |
 | Weight Precision | The combined base mass must be within the displayed range. |
 | Gilded | Reach the dollar target with valuables in good condition and remove any rejected cargo. The bonus extractor pulls cargo off its stationary deck and up the shaft. Suction can pull a tumbling semibot in from the surrounding floor. The fall back down can deal damage. The iris waits for the shaft to clear. |
-| Conveyor Chutes | The first door opening or entry into a doorless room assigns pairs of small valuable types found on the map. Put one of each pictured item into a wooden drawer. Any matching copy counts. Dock the drawer fully inside the cabinet and grab its green **Send** button. The trapdoors release the two items one at a time onto the belt behind the inspection windows. The drawer stays seated and can be pulled out after shipment. Each drawer pays separately. |
-| Balanced | Grab the wheel and crank clockwise to raise the tilting platform, even when empty. Weight pulls it back down if you let go or your grip cannot overcome the load. Cargo pays when it reaches the top and meets the dollar target. The pit has a spiral recovery ramp, and falling valuables take normal impact damage. |
+| Conveyor Chutes | Find the wooden drawers around the map and bring them back to the cabinet. The first door opening or entry into a doorless room assigns pairs of small valuable types found on the map. Put one of each pictured item into a drawer. Any matching copy counts. Push the drawer fully into the cabinet and grab its green **Send** button. The trapdoors release the two items one at a time onto the continuously moving belt. The drawer stays seated and pays when the second item reaches the outlet. Pull the drawer outward to remove it after shipment. |
+| Balanced | Grab the wheel and sweep the beam clockwise to raise the tilting platform at a steady speed, even when empty. Pausing, pulling back, or letting go allows the platform to unwind. Heavier loads unwind faster and require more grab strength to raise. Cargo pays when it reaches the top and meets the dollar target. The pit has a spiral recovery ramp, and falling valuables take normal impact damage. |
 | Expiring | Load valuables before the countdown ends. In solo, use the open center carriage. All three carriages depart automatically, even if empty. Closed carriages carry any remaining riders to the departure tunnel. As each carriage reaches the wall, it throws its riders back into the room, killing them on ejection. Loaded heads are also thrown back into the room for recovery. |
 
 Weighted, Quantity, both Precision variants, and Gilded start automatically once a qualifying load settles. Keep the load in place until the warning finishes. Balanced uses its crank, and Expiring leaves at its deadline. To send a Conveyor Chutes drawer, aim at its green button and use your normal **Grab** input. **Interact** also works on custom buttons. Bonus payouts use the cargo's current dollar value, the extraction's reward multiplier, and stock whole-thousand credit. Bonus rooms pay into the run balance independently of the mandatory quota.
@@ -25,6 +25,8 @@ Numeric requirements vary per extractor and progress with the map quota and run 
 Custom loading surfaces use stock extraction impact protection. On Expiring it applies inside active carriages, and on Conveyor Chutes it applies inside the drawers. Frog valuables stay quiet while resting on these loading surfaces or being carried away for payout.
 
 Load a head with valuables to revive a dead semibot during a normal extraction cycle, or use the head recovery tray beside the Conveyor Chutes slots. Heads do not contribute to requirements or payouts. Most extraction machinery can also revive a semibot killed during that shipment. Gilded revives inside the shaft after the airflow stops. Recover heads thrown out by Expiring and take them to another extraction point.
+
+The Weighted, Quantity and Precision decks can carry a living semibot during ascent. Stay clear of the upper unloading mechanism. A semibot killed there revives while falling through the shaft. The hatch waits for the opening to clear.
 
 In **StandardOnly** and **All** mode, solo mandatory points can use the Quantity, Precision and Gilded rules on their native machinery when a feasible load exists. Activate the stock button and meet both the variant requirement and the point's monetary share. Layout restrictions, event levels and runs with insufficient eligible loot fall back to the stock quota.
 
@@ -64,12 +66,14 @@ For bonus-only variety, use `BonusOnly` and leave the individual types enabled. 
 
 ## Room inspection mode
 
-Press **F6** at the menu or during a mission to arm the next solo mission. Press **F6** again before it loads to cancel. The request is used once. The inspection mission disables enemy spawning and loads one sample of each of the eight custom room types, regardless of the usual distribution settings.
+Press **F5** at the menu or during a mission to open the single-extract picker. Use **Left/Right** to choose a custom extraction and **Enter** to arm it for the next normal solo mission. Press **F5** to close the picker or **Ctrl+F5** to cancel the armed request. The mission keeps its usual enemies, loot and mandatory extractors. The selected bonus room needs a compatible native slot. Conveyor drawers scatter around the map in this mode.
+
+Press **F6** to arm the separate all-extract inspection tour. Press **F6** again before it loads to cancel. The request is used once. The tour disables enemy spawning, loads one sample of each of the eight custom room types, and keeps the Conveyor drawers by the cabinet.
 
 - **F10** visits the next doorway. **Shift+F10** returns to where you started. Release any held item before travelling.
 - Native doorways are used wherever the map has room. Any remaining samples are together in a walkable inspection wing on the same map.
 - Each doorway has an inspection light. The mode checks floor support, steps, fixed obstructions and native navigation where applicable. Stock hinged doors are reported separately. Find the results in `BepInEx/LogOutput.log` under `Inspection doorway`.
-- Expiring holds its timer for inspection. Visit its doorway and press **Ctrl+F10** to start the countdown.
+- Expiring holds its timer for inspection. Visit its doorway and press **Ctrl+F10** to start a 10-second countdown.
 
 ## Multiplayer
 

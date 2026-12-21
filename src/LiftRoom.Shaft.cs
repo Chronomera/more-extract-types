@@ -8,6 +8,8 @@ internal sealed partial class LiftRoom
     private const float MeterChannelRadius = 0.76f;
     private const float MeterChannelDepth = 0.98f;
     private const float HatchContactBase = HatchPlane - 0.24f;
+    internal const float FreightRevivalBottom = HatchPlane + 0.36f;
+    private const float FreightRevivalTop = HatchPlane + 1.65f;
     private const float FreightShaftTop = 14.20f;
     private const float GildedShaftTop = 35.70f;
     private const float FreightRise = 8.65f;
@@ -51,6 +53,66 @@ internal sealed partial class LiftRoom
     internal Vector3 RevivalRelease => machinery.TransformPoint(roomKind == ExtractionKind.Gilded
         ? new Vector3(0f, GildedReleaseHeight, DeckZ - 0.36f)
         : new Vector3(0f, 0.12f, -4.25f));
+
+    internal bool InFreightDischarge(Vector3 worldPosition)
+    {
+        var local = machinery.InverseTransformPoint(worldPosition);
+        // The standing controller position is at the feet. At the discharge tick it can still be at the previous physics pose.
+        return local.y >= FreightRise - 0.10f && local.y <= FreightShaftTop &&
+            Mathf.Abs(local.x) <= LoadSize.x * 0.5f && Mathf.Abs(local.z - DeckZ) <= LoadSize.z * 0.5f;
+    }
+
+    internal bool TryGetShaftReturnHeight(Vector3 worldPosition, out float height)
+    {
+        var local = machinery.InverseTransformPoint(worldPosition);
+        height = local.y;
+        return height is >= -0.65f and <= FreightShaftTop && Mathf.Abs(local.x) < 7.2f && Mathf.Abs(local.z) < 7.2f;
+    }
+
+    internal Vector3 ShaftReturnDrop => machinery.TransformPoint(new Vector3(0f, Ceiling + 0.72f, DeckZ));
+
+    internal bool TryGetShaftRevivalPosition(Vector3 headPosition, out Vector3 release)
+    {
+        release = default;
+        var local = machinery.InverseTransformPoint(headPosition);
+        if (local.y is < FreightRevivalBottom or > FreightRevivalTop || !InShaftOpening(local))
+            return false;
+
+        // Stock revives at 1 HP and resets the fall counter. This window leaves less than its 8 m damage threshold.
+        if (ShaftFallClear(local))
+        {
+            release = headPosition;
+            return true;
+        }
+
+        var center = new Vector3(0f, local.y, DeckZ);
+        if (!ShaftFallClear(center))
+            return false;
+        release = machinery.TransformPoint(center);
+        return true;
+    }
+
+    internal bool ShaftRiderClear(Vector3 feet)
+    {
+        var local = machinery.InverseTransformPoint(feet);
+        return local.y <= HatchContactBase - 2.0f || !InShaftOpening(local, 0.6f);
+    }
+
+    private bool InShaftOpening(Vector3 local, float padding = 0f)
+    {
+        var halfDepth = shaftOpening.y * 0.5f + padding;
+        return Mathf.Abs(local.x) <= shaftOpening.x * 0.5f + padding &&
+            local.z >= DeckZ - halfDepth - ShaftFrontPocket(roomKind) && local.z <= DeckZ + halfDepth;
+    }
+
+    private bool ShaftFallClear(Vector3 local)
+    {
+        const float radius = 0.43f;
+        var bottom = machinery.TransformPoint(new Vector3(local.x, 0.50f, local.z));
+        var top = machinery.TransformPoint(local + Vector3.up * 1.20f);
+        var overlaps = Physics.OverlapCapsule(bottom, top, radius, Physics.AllLayers, QueryTriggerInteraction.Ignore);
+        return !overlaps.Any(shape => !shape.attachedRigidbody || shape.transform.IsChildOf(machinery));
+    }
 
     internal bool IntersectsShaft(Bounds worldBounds)
     {

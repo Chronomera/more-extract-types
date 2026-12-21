@@ -23,6 +23,7 @@ internal sealed partial class LiftRoom : MonoBehaviour
     private Transform machinery = null!;
     private Transform platform = null!;
     private BoxCollider deckCollider = null!;
+    private Rigidbody? freightDeck;
     private TextMeshPro readout = null!;
     private Collider? controlButton;
     private Material? controlLight;
@@ -38,6 +39,7 @@ internal sealed partial class LiftRoom : MonoBehaviour
 
     internal Transform LoadFrame => platform;
     internal Vector3 LoadSize { get; private set; } = new(DeckWidth, LoadHeight, DeckDepth);
+    internal bool HasFreightDeck => freightDeck;
 
     internal static LiftRoom Build(GameObject room, TileLook look, ExtractionKind kind,
         BalanceSettings balance, bool allowManualActivation, bool connectToMap, bool shared)
@@ -124,6 +126,12 @@ internal sealed partial class LiftRoom : MonoBehaviour
         platform = Node(machinery, "Cargo platform", new(0, balanced ? CradleRestY : 0f, DeckZ));
         var deck = Box(platform, "Deck", new(0, -0.09f, 0), new(LoadSize.x, 0.18f, LoadSize.z), metal, !tram && !chutes);
         deckCollider = deck.GetComponent<BoxCollider>();
+        if (kind is ExtractionKind.Weighted or ExtractionKind.Quantity or ExtractionKind.ValuePrecision or ExtractionKind.WeightPrecision)
+        {
+            freightDeck = platform.gameObject.AddComponent<Rigidbody>();
+            freightDeck.isKinematic = true;
+            freightDeck.useGravity = false;
+        }
         if (tram || chutes)
             deck.GetComponent<Renderer>().enabled = false;
         else
@@ -370,9 +378,12 @@ internal sealed partial class LiftRoom : MonoBehaviour
         var rise = ShaftRise(height);
         if (balance)
             balance.MoveHeight(rise);
+        else if (freightDeck)
+            freightDeck!.MovePosition(platform.parent.TransformPoint(new Vector3(0f, rise, DeckZ)));
         else
             platform.localPosition = new Vector3(0f, rise, DeckZ);
-        deckCollider.enabled = height == 0f || balance;
+        // Discharge clears the deck so an upper-shaft casualty can fall back into the room.
+        deckCollider.enabled = balance || height < Travel;
         foreach (var side in cageSides)
             side.enabled = height == 0f;
         MoveFreightChains(rise);

@@ -9,12 +9,8 @@ internal sealed partial class LiftRoom
     private const float BeltHeight = 0.33f;
     private const float BeltStart = -4.10f;
     private const float BeltEnd = 7.13f;
-    private const float BeltTravel = 19f;
-    private const float FirstDrop = 0.035f;
-    private const float DropSpacing = 0.22f;
-    private const float ItemTravel = 0.74f;
-    private const float FallStart = 0.065f;
-    private const float FallEnd = 0.20f;
+    private const float CargoOutletX = BeltEnd + 0.72f;
+    private const float RollerRadius = 0.079f;
 
     private readonly List<Transform> cabinetCleats = new();
     private int remoteDrawerSlot = -1;
@@ -23,6 +19,8 @@ internal sealed partial class LiftRoom
     internal int ActiveDrawerSlot => activeDrawerSlot;
     internal int ShippingDrawer => activeDrawerSlot >= 0 && drawerSlots[activeDrawerSlot].Drawer is { } drawer
         ? drawers.IndexOf(drawer) : -1;
+    internal float DrawerShipmentDuration => ConveyorPacing.ShipmentDuration(
+        drawerSlots[Mathf.Max(0, Mathf.Max(activeDrawerSlot, remoteDrawerSlot))].Position.x, CargoOutletX);
 
     private void BuildCabinet(Material dark, Material paint, Material lens, bool shared)
     {
@@ -194,32 +192,38 @@ internal sealed partial class LiftRoom
         var activeSlot = activeDrawerSlot >= 0 ? activeDrawerSlot : remoteDrawerSlot;
         var active = activeDrawerSlot >= 0 ? drawerSlots[activeDrawerSlot].Drawer :
             remoteDrawer >= 0 ? drawers[remoteDrawer] : null;
+        var seconds = activeSlot < 0 ? 0f : progress * ConveyorPacing.ShipmentDuration(drawerSlots[activeSlot].Position.x, CargoOutletX);
         foreach (var drawer in drawers)
             for (var lane = 0; lane < drawer.Hinges.Length; lane++)
             {
-                var phase = drawer == active ? FeedPhase(progress, lane) : 0f;
-                var open = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.014f, FallStart, phase)) *
-                    Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(FallEnd, 0.28f, phase));
+                var time = drawer == active ? ConveyorPacing.ItemTime(seconds, lane) : 0f;
+                var open = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.035f, ConveyorPacing.AlignSeconds, time)) *
+                    Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(ConveyorPacing.LandSeconds, ConveyorPacing.LandSeconds + 0.28f, time));
                 drawer.Hinges[lane].localRotation = Quaternion.Euler(0f, 0f, (2f * lane - 1f) * 91f * open);
             }
         for (var i = 0; i < drawerSlots.Count; i++)
             drawerSlots[i].Shelf.enabled = i != activeSlot;
 
         if (active is not null)
-        {
             active.Physical.OverrideGrabDisable(0.4f);
-            var length = BeltEnd - BeltStart;
-            var travel = progress * BeltTravel;
-            for (var i = 0; i < cabinetCleats.Count; i++)
-                cabinetCleats[i].localPosition = new Vector3(BeltStart + length * Mathf.Repeat((i + 0.5f) / cabinetCleats.Count + travel / length, 1f),
-                    BeltHeight + 0.015f, DrawerSlotZ);
-            if (conveyorRoller)
-                conveyorRoller.localRotation = Quaternion.Euler(0, 0, -travel * Mathf.Rad2Deg / 0.079f);
-        }
     }
 
-    private static float FeedPhase(float progress, int order) =>
-        Mathf.Clamp01((progress - FirstDrop - order * DropSpacing) / ItemTravel);
+    private void MoveBelt()
+    {
+        const float length = BeltEnd - BeltStart;
+        var seconds = Time.timeAsDouble;
+        var travel = ConveyorPacing.LoopDistance(seconds, length);
+        for (var i = 0; i < cabinetCleats.Count; i++)
+        {
+            var x = BeltStart + Mathf.Repeat(length * (i + 0.5f) / cabinetCleats.Count + travel, length);
+            cabinetCleats[i].localPosition = new Vector3(x, BeltHeight + 0.015f, DrawerSlotZ);
+        }
+        if (conveyorRoller)
+        {
+            var run = ConveyorPacing.LoopDistance(seconds, 2f * Mathf.PI * RollerRadius);
+            conveyorRoller.localRotation = Quaternion.Euler(0f, 0f, -run * Mathf.Rad2Deg / RollerRadius);
+        }
+    }
 
     internal Vector3 CargoPosition(Vector3 origin, float progress, int order = 0)
     {
@@ -230,17 +234,18 @@ internal sealed partial class LiftRoom
 
         var local = machinery.InverseTransformPoint(origin);
         var slot = drawerSlots.OrderBy(value => Mathf.Abs(value.Position.x - local.x)).First().Position;
-        var phase = FeedPhase(progress / Travel, order);
-        var lane = new Vector3(slot.x + (2f * order - 1f) * 0.255f, local.y, slot.z);
+        var seconds = progress / Travel * ConveyorPacing.ShipmentDuration(slot.x, CargoOutletX);
+        var phase = ConveyorPacing.ItemTime(seconds, order);
+        var lane = new Vector3(ConveyorPacing.LanePosition(slot.x, order), local.y, slot.z);
         var belt = new Vector3(lane.x, BeltHeight + Mathf.Max(0.05f, local.y - slot.y - 0.08f), slot.z);
-        if (phase <= FallStart)
-            return machinery.TransformPoint(Vector3.Lerp(local, lane, Mathf.SmoothStep(0f, 1f, phase / FallStart)));
-        if (phase <= FallEnd)
+        if (phase <= ConveyorPacing.AlignSeconds)
+            return machinery.TransformPoint(Vector3.Lerp(local, lane, Mathf.SmoothStep(0f, 1f, phase / ConveyorPacing.AlignSeconds)));
+        if (phase <= ConveyorPacing.LandSeconds)
         {
-            var fall = Mathf.InverseLerp(FallStart, FallEnd, phase);
+            var fall = Mathf.InverseLerp(ConveyorPacing.AlignSeconds, ConveyorPacing.LandSeconds, phase);
             return machinery.TransformPoint(Vector3.Lerp(lane, belt, fall * fall));
         }
-        belt.x = Mathf.Min(BeltEnd + 0.72f, belt.x + (phase - FallEnd) * ItemTravel * BeltTravel);
+        belt.x = ConveyorPacing.RidePosition(belt.x, CargoOutletX, phase);
         return machinery.TransformPoint(belt);
     }
 }

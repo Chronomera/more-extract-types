@@ -2,6 +2,14 @@
 
 The build targets the pinned Windows Mono assembly for R.E.P.O. v0.5.4. Isolated game runs use BepInExPack 5.4.2305 and redirect stock save paths to test-only locations. Unity fixtures move actual stock valuables, observe the native extraction state and reconcile currency, total haul and completion. The local run folders contain the fixture results and Unity logs under `.local/more-extract-types-standard-test`.
 
+## Unreleased playtest changes
+
+- The Balanced geometry audit verified that the revised lining removes the overlapping slab and wall faces while retaining floor, collision, and spiral ramp coverage. The final Unity run used the stock grab beam at four crank positions across two room orientations. The wheel and cradle advanced at the same steady rate and unwound on idle, reversal, release, and overload.
+- A Weighted rider boarded during ascent and stayed alive until the upper discharge. The native head was already falling when it revived in place at 6.47 m. The living rider cleared the open hatch and landed at floor level. The hatch closed afterward and the shipment paid 7K once.
+- The Conveyor fixture verified held-only guidance, empty and loaded dock poses, deliberate pull-out, idle belt motion at 0.60 m/s, separate drops, and payout after outlet arrival. Two shipments paid 50K without changing the mandatory extraction counter.
+- A Museum fixture verified reachable, distinct drawer homes under ordinary distribution and the F5 override. It exercised actual marker clearance, native beam release before recovery, an outside replacement home, and home restoration from a simulated handoff payload. The same fixture verified all eight F6 rooms, four drawers at the cabinet, and a held Expiring timer that starts at ten seconds and warns at three seconds. The fixture invokes the selection directly and suppresses enemies during the run.
+- Offline waveform checks covered all eight warning cues. The revised signals measured about 14 dB stronger at the source than the previous cues, with headroom in the modeled mix. In-mission listening, visual inspection of the Balanced seam, and live Rivals host migration remain unverified.
+
 ## Activation and machinery changes (1.4.0)
 
 - Two McJannek Station missions verified automatic activation and the real Zehs 1.2.0 add-on. All five goal-based rooms rejected invalid cargo, canceled when the load was removed, and committed valid cargo in the appropriate mode. Weighted counted the flat stock Arctic USB stick in both runs. Balanced and Expiring had no confirmation control, and Conveyor Chutes retained four Send controls.
