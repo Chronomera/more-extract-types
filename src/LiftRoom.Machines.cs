@@ -208,6 +208,7 @@ internal sealed partial class LiftRoom
             iris.Add(new IrisBlade(pivot, closed));
         }
         Lamp(new(0, 3.65f, DeckZ - 2.65f), new Color(1f, 0.73f, 0.28f), 8.3f, machinery).intensity = 2.25f;
+        BuildGildedIntake();
     }
 
     private Mesh IrisPanel(float length)

@@ -17,8 +17,10 @@ internal readonly record struct TileLook(Region Region, string Name, Color Wall,
                 new Color32(71, 68, 69, 255), new Color32(123, 103, 56, 255), new Color32(84, 82, 83, 255)),
             Region.Academy => new(region, "Academy Service Annex", new Color32(76, 56, 57, 255),
                 new Color32(49, 36, 38, 255), new Color32(106, 53, 43, 255), new Color32(70, 56, 57, 255)),
+            Region.Manor => new(region, "Manor Service Wing", new Color32(104, 93, 78, 255),
+                new Color32(61, 42, 33, 255), new Color32(119, 81, 51, 255), new Color32(81, 60, 45, 255)),
             _ => default
         };
-        return region != Region.None;
+        return look.Region != Region.None;
     }
 }

@@ -68,7 +68,7 @@ internal sealed class RivalsLiftNetwork : MonoBehaviour, IPunInstantiateMagicCal
     private const string SupportsManual = "manualExtractProtocol";
     private const string SupportsSettlement = "weightedExtractSettlementProtocol";
     private const int Protocol = 1;
-    private const int ManualProtocol = 2;
+    private const int ManualProtocol = 3;
     private static readonly AccessTools.FieldRef<PlayerAvatar, bool> Dead = AccessTools.FieldRefAccess<PlayerAvatar, bool>("deadSet");
     private static readonly AccessTools.FieldRef<PlayerAvatar, bool> Disabled = AccessTools.FieldRefAccess<PlayerAvatar, bool>("isDisabled");
     private static Room? advertisedRoom;
@@ -100,6 +100,9 @@ internal sealed class RivalsLiftNetwork : MonoBehaviour, IPunInstantiateMagicCal
     internal static bool CanPlace => RivalsBridge.Available && RivalsBridge.InMission && PhotonNetwork.IsMasterClient &&
         PhotonNetwork.CurrentRoom is { IsOpen: false, IsVisible: false } room &&
         room.Players.Values.All(player => !player.IsInactive && player.CustomProperties[SupportsLift] is int protocol && protocol == Protocol);
+
+    internal static bool SupportsMap(Region region) =>
+        region != Region.Manor || AllSupport(SupportsManual, ManualProtocol);
 
     internal static bool Supports(ExtractionKind kind) => kind switch
     {
@@ -244,7 +247,7 @@ internal sealed class RivalsLiftNetwork : MonoBehaviour, IPunInstantiateMagicCal
                 stream.SendNext(controls.Lower);
                 stream.SendNext(controls.Upper);
                 stream.SendNext(controls.Tilt);
-                stream.SendNext(controls.Moving);
+                stream.SendNext(controls.CrankTravel);
             }
             if (lift.Kind == ExtractionKind.ConveyorChutes)
             {
@@ -254,6 +257,7 @@ internal sealed class RivalsLiftNetwork : MonoBehaviour, IPunInstantiateMagicCal
                 stream.SendNext(drawer.Completed);
                 stream.SendNext(drawer.Processed);
                 stream.SendNext(drawer.Recipes);
+                stream.SendNext(drawer.RecipeKeys);
             }
         }
         else
@@ -267,10 +271,10 @@ internal sealed class RivalsLiftNetwork : MonoBehaviour, IPunInstantiateMagicCal
             if (IsManual(lift.Kind))
                 lift.ApplyManualSnapshot(new ManualExtractSnapshot((bool)stream.ReceiveNext(), (int)stream.ReceiveNext(),
                     (float)stream.ReceiveNext(), (float)stream.ReceiveNext(), (float)stream.ReceiveNext(),
-                    (Quaternion)stream.ReceiveNext(), (bool)stream.ReceiveNext()));
+                    (Quaternion)stream.ReceiveNext(), (float)stream.ReceiveNext()));
             if (lift.Kind == ExtractionKind.ConveyorChutes)
                 lift.ApplyDrawerSnapshot(new DrawerExtractSnapshot((int)stream.ReceiveNext(), (int)stream.ReceiveNext(),
-                    (int)stream.ReceiveNext(), (int)stream.ReceiveNext(), (int[])stream.ReceiveNext()));
+                    (int)stream.ReceiveNext(), (int)stream.ReceiveNext(), (int[])stream.ReceiveNext(), (string[])stream.ReceiveNext()));
         }
     }
 }
@@ -278,7 +282,7 @@ internal sealed class RivalsLiftNetwork : MonoBehaviour, IPunInstantiateMagicCal
 internal readonly record struct LiftSnapshot(float Height, float Hatch, int Stage, int Actor, string Message, int[] Views, float[] Positions);
 
 internal readonly record struct ManualExtractSnapshot(bool Ready, int Dollars, float Target, float Lower, float Upper, Quaternion Tilt,
-    bool Moving);
+    float CrankTravel);
 
-internal readonly record struct DrawerExtractSnapshot(int Seated, int Ready, int Completed, int Processed, int[] Recipes);
+internal readonly record struct DrawerExtractSnapshot(int Seated, int Ready, int Completed, int Processed, int[] Recipes, string[] RecipeKeys);
 

@@ -90,11 +90,9 @@ internal sealed class PlatformBalance : MonoBehaviour
         deck.MoveRotation(transform.parent.rotation * restRotation * rotation);
     }
 
-    internal float MeasureSupportedMass()
-    {
-        MeasureLoad(out _, out _);
-        return SupportedMass;
-    }
+    internal void MoveHeight(float height) => deck.MovePosition(transform.parent.TransformPoint(restPosition + Vector3.up * height));
+
+    internal bool Supports(Rigidbody body) => supported.Contains(body);
 
     private void MeasureLoad(out float mass, out Vector2 moment)
     {
@@ -180,7 +178,7 @@ internal sealed class PlatformBalance : MonoBehaviour
 
     private bool RestingOverSupport(Candidate candidate, Vector3 up)
     {
-        if (Mathf.Abs(Vector3.Dot(candidate.Body.linearVelocity, up)) > 0.6f)
+        if (Mathf.Abs(Vector3.Dot(candidate.Body.linearVelocity - deck.GetPointVelocity(candidate.Body.worldCenterOfMass), up)) > 0.6f)
             return false;
         var origin = candidate.Body.worldCenterOfMass + up * 0.02f;
         var count = Physics.RaycastNonAlloc(origin, -up, supportHits, size.y + SupportGap, Physics.AllLayers,

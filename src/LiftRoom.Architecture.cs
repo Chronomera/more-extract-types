@@ -12,6 +12,7 @@ internal sealed partial class LiftRoom
             Region.Station => new(1.12f, 2.99f, 2.43f, 0.61f, false),
             Region.Academy => new(1.39f, 3.72f, 2.24f, 0f, true),
             Region.Museum => new(1.39f, 2.80f, 2.80f, 1.39f, false),
+            Region.Manor => new(0.82f, 3.19f, 3.19f, 0.82f, false),
             _ => new(2.3f, 3.95f, 3.95f, 2.3f, false)
         };
     }
@@ -68,6 +69,9 @@ internal sealed partial class LiftRoom
             case Region.Academy:
                 BuildAcademyWalls(trim, accent, diffuser);
                 break;
+            case Region.Manor:
+                BuildManorWalls(trim, accent, diffuser);
+                break;
         }
         Lamp(new(0, 3.65f, -5.7f), Surfaces.Light, 8.5f).intensity = 1.05f;
     }
@@ -100,8 +104,8 @@ internal sealed partial class LiftRoom
         foreach (var side in new[] { -1, 1 })
         {
             ShellBox("Gallery lower panels", new(side * 7.16f, 0.54f, 0), new(0.10f, 1.08f, 14.40f), Surfaces.Trim, false);
-            Box(transform, "Gallery chair rail", new(side * 7.08f, 1.12f, 0), new(0.20f, 0.13f, 14.40f), trim, false);
-            Box(transform, "Gallery cornice", new(side * 7.03f, 4.74f, 0), new(0.27f, 0.24f, 14.40f), plaster, false);
+            Box(transform, "Gallery chair rail", new(side * 7.08f, 1.12f, 0), new(0.20f, 0.13f, 14.25f), trim, false);
+            Box(transform, "Gallery cornice", new(side * 7.03f, 4.74f, -0.155f), new(0.27f, 0.24f, 14.09f), plaster, false);
             foreach (var z in new[] { -5.75f, -1.9f, 1.9f, 5.75f })
             {
                 Box(transform, "Gallery pilaster", new(side * 7.10f, 2.77f, z), new(0.19f, 3.21f, 0.40f), plaster, false);
@@ -110,12 +114,12 @@ internal sealed partial class LiftRoom
             foreach (var z in new[] { -3.82f, 3.82f })
             {
                 Box(transform, "Brass picture light", new(side * 6.96f, 3.43f, z), new(0.48f, 0.12f, 1.34f), accent, false);
-                Box(transform, "Gallery light diffuser", new(side * 6.83f, 3.35f, z), new(0.22f, 0.07f, 1.18f), diffuser, false);
+                Box(transform, "Gallery light diffuser", new(side * 6.79f, 3.35f, z), new(0.22f, 0.07f, 1.18f), diffuser, false);
                 Box(transform, "Gallery wall recess", new(side * 7.155f, 2.24f, z), new(0.035f, 1.58f, 1.98f), trim, false);
                 foreach (var edge in new[] { -1, 1 })
                 {
-                    Box(transform, "Display frame stile", new(side * 7.07f, 2.24f, z + edge * 0.98f), new(0.16f, 1.63f, 0.075f), accent, false);
-                    Box(transform, "Display frame rail", new(side * 7.07f, 2.24f + edge * 0.79f, z), new(0.16f, 0.075f, 2.01f), accent, false);
+                    Box(transform, "Display frame stile", new(side * 7.07f, 2.24f, z + edge * 0.9675f), new(0.16f, 1.66f, 0.075f), accent, false);
+                    Box(transform, "Display frame rail", new(side * 7.07f, 2.24f + edge * 0.7925f, z), new(0.16f, 0.075f, 1.856f), accent, false);
                 }
                 Lamp(new(side * 6.46f, 3.25f, z), Surfaces.Light, 11.5f).intensity = 1.55f;
             }
@@ -127,12 +131,12 @@ internal sealed partial class LiftRoom
     {
         foreach (var side in new[] { -1, 1 })
         {
-            ShellBox("Academy timber lining", new(side * 7.15f, 0.62f, 0), new(0.10f, 1.24f, 14.40f), Surfaces.Trim, false);
-            Box(transform, "Timber lining cap", new(side * 7.09f, 1.27f, 0), new(0.19f, 0.15f, 14.40f), trim, false);
-            Box(transform, "Ceiling timber", new(side * 7.03f, 4.79f, 0), new(0.34f, 0.33f, 14.40f), trim, false);
+            ShellBox("Academy timber lining", new(side * 7.15f, 0.61f, 0), new(0.12f, 1.29f, 14.40f), Surfaces.Trim, false);
+            Box(transform, "Timber lining cap", new(side * 7.09f, 1.27f, 0), new(0.19f, 0.15f, 14.27f), trim, false);
+            Box(transform, "Ceiling timber", new(side * 7.034f, 4.79f, 0), new(0.37f, 0.33f, 14.40f), trim, false);
             foreach (var z in new[] { -5.55f, 0f, 5.55f })
             {
-                Box(transform, "Oak wall post", new(side * 7.01f, 2.5f, z), new(0.38f, 5f, 0.28f), trim, false);
+                Box(transform, "Oak wall post", new(side * 7.007f, 2.504f, z), new(0.414f, 5.043f, 0.28f), trim, false);
                 var brace = Box(transform, "Carved knee brace", new(side * 6.60f, 4.37f, z), new(0.27f, 1.34f, 0.29f), trim, false);
                 brace.localRotation = Quaternion.Euler(0, 0, side * 41f);
             }
@@ -147,6 +151,36 @@ internal sealed partial class LiftRoom
         }
         Box(transform, "Academy approach crossbeam", new(0, 4.82f, -5.55f), new(14.45f, 0.34f, 0.38f), trim, false);
         Box(transform, "Academy rear crossbeam", new(0, 4.82f, 7.05f), new(14.45f, 0.34f, 0.38f), trim, false);
+    }
+
+    private void BuildManorWalls(Material trim, Material accent, Material diffuser)
+    {
+        var walnut = Surfaces.Trim;
+        var panel = Material(new Color32(81, 55, 42, 255));
+        foreach (var side in new[] { -1, 1 })
+        {
+            // Bury rear faces behind the wallpaper and stagger the finish planes at each molding joint.
+            ShellBox("Manor walnut wainscot", new(side * 7.159f, 0.57f, 0), new(0.13f, 1.18f, 14.20f), walnut, false);
+            Box(transform, "Manor wainscot cap", new(side * 7.061f, 1.165f, 0), new(0.24f, 0.12f, 14.12f), panel, false);
+            Box(transform, "Manor skirting", new(side * 7.082f, 0.14f, 0), new(0.20f, 0.28f, 14.24f), panel, false);
+            Box(transform, "Manor crown molding", new(side * 7.04f, 4.71f, -0.17f), new(0.33f, 0.29f, 13.91f), walnut, false);
+            for (var z = -6.12f; z <= 6.12f; z += 2.04f)
+            {
+                Box(transform, "Manor lower panel inset", new(side * 7.073f, 0.65f, z), new(0.04f, 0.60f, 1.64f), trim, false);
+                Box(transform, "Manor lower panel upright", new(side * 7.028f, 0.67f, z + 0.91f), new(0.15f, 0.64f, 0.09f), panel, false);
+            }
+            foreach (var z in new[] { -3.67f, 3.67f })
+            {
+                Box(transform, "Manor bronze sconce plate", new(side * 7.098f, 2.90f, z), new(0.13f, 0.59f, 0.29f), accent, false);
+                Box(transform, "Manor bronze sconce arm", new(side * 6.912f, 2.72f, z), new(0.38f, 0.13f, 0.12f), accent, false);
+                Box(transform, "Manor candle tray", new(side * 6.69f, 2.75f, z), new(0.27f, 0.09f, 0.33f), panel, false);
+                Cylinder(transform, "Manor wall candle", new(side * 6.69f, 2.88f, z), new(0.13f, 0.16f, 0.13f), diffuser);
+                Lamp(new(side * 6.47f, 3.08f, z), Surfaces.Light, 10.6f).intensity = 1.43f;
+            }
+        }
+        ShellBox("Manor rear walnut wainscot", new(0f, 0.57f, 7.159f), new(14.09f, 1.18f, 0.13f), walnut, false);
+        Box(transform, "Manor rear wainscot cap", new(0f, 1.165f, 7.061f), new(13.86f, 0.12f, 0.24f), panel, false);
+        Box(transform, "Manor rear crown molding", new(0f, 4.71f, 7.04f), new(14.20f, 0.29f, 0.33f), walnut, false);
     }
 
     private void BuildDoorway(DoorProfile profile)

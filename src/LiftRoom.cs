@@ -19,6 +19,7 @@ internal sealed partial class LiftRoom : MonoBehaviour
 
     private readonly List<Material> materials = new();
     private readonly List<AudioClip> clips = new();
+    private readonly List<BoxCollider> safeLoadAreas = new();
     private readonly List<HatchLeaf> hatch = new();
     private Transform machinery = null!;
     private Transform platform = null!;
@@ -111,7 +112,7 @@ internal sealed partial class LiftRoom : MonoBehaviour
             new(entryHalf * 2f, Ceiling - entryHeight, 0.3f), wall)
             .GetComponent<MeshRenderer>().enabled = false;
         BuildDoorway(entry);
-        ShellBox("Back wall", new(0, 2.5f, 7.35f), new(15, 5, 0.3f), wall);
+        ShellBox("Back wall", new(0, 2.5f, 7.35f), new(14.4f, 5, 0.3f), wall);
 
         if (tram || chutes)
             ShellBox("Room ceiling", new(0, Ceiling + 0.14f, 0), new(15, 0.28f, 15), Surfaces.Ceiling);
@@ -157,8 +158,11 @@ internal sealed partial class LiftRoom : MonoBehaviour
         // Balanced needs clearance for tall cargo riding a deck tilted up to 22 degrees.
         var hatchWidth = balanced ? 10.25f : weighted ? HatchWidth : LoadSize.x + (HatchWidth - DeckWidth);
         var hatchDepth = balanced ? 9.10f : weighted ? HatchDepth : LoadSize.z + (HatchDepth - DeckDepth);
-        var shaftHeight = balanced ? BalancedShaftTop - Ceiling : 6.48f;
-        var shaftCenter = Ceiling + shaftHeight * 0.5f;
+        // Bury the shaft wall feet inside the ceiling strips so their undersides never share a visible plane.
+        var shaftBase = Ceiling + 0.18f;
+        var shaftTop = balanced ? BalancedShaftTop : 11.42f;
+        var shaftHeight = shaftTop - shaftBase;
+        var shaftCenter = shaftBase + shaftHeight * 0.5f;
         var foreEdge = DeckZ - hatchDepth * 0.5f;
         var aftEdge = DeckZ + hatchDepth * 0.5f;
         ShellBox("Ceiling over approach", new(0, Ceiling + 0.14f, (foreEdge - 7.5f) / 2),
@@ -167,8 +171,8 @@ internal sealed partial class LiftRoom : MonoBehaviour
             new(15, 0.28f, 7.5f - aftEdge), wall);
         foreach (var side in new[] { -1, 1 })
         {
-            var pocketWidth = weighted ? 2.65f : (RoomWidth - hatchWidth) * 0.5f;
-            var pocketCenter = weighted ? 6.35f : (RoomWidth + hatchWidth) * 0.25f;
+            var pocketWidth = (RoomWidth - hatchWidth) * 0.5f;
+            var pocketCenter = (RoomWidth + hatchWidth) * 0.25f;
             ShellBox("Hatch side pocket", new(side * pocketCenter, Ceiling + 0.15f, DeckZ),
                 new(pocketWidth, 0.30f, hatchDepth), wall);
             Box(machinery, "Shaft side", new(side * (hatchWidth * 0.5f + 0.225f), shaftCenter, DeckZ),
@@ -180,7 +184,7 @@ internal sealed partial class LiftRoom : MonoBehaviour
                 var bladeWidth = hatchWidth / 6f;
                 var closed = new Vector3(side * (i + 0.5f) * bladeWidth, Ceiling - 0.10f - i * 0.075f, DeckZ);
                 var open = new Vector3(side * ((weighted ? 6.03f : pocketCenter) + 0.045f * i), closed.y, DeckZ);
-                var blade = Box(machinery, "Telescoping hatch panel", closed, new(bladeWidth + 0.015f, 0.075f, hatchDepth - 0.03f),
+                var blade = Box(machinery, "Telescoping hatch panel", closed, new(bladeWidth - 0.014f, 0.065f, hatchDepth - 0.03f),
                     i == 0 ? trim : metal, false);
                 hatch.Add(new HatchLeaf(blade, closed, open));
             }
@@ -188,7 +192,7 @@ internal sealed partial class LiftRoom : MonoBehaviour
         var shaftWidth = hatchWidth + (10.76f - HatchWidth);
         Box(machinery, "Shaft front", new(0, shaftCenter, foreEdge - 0.16f), new(shaftWidth, shaftHeight, 0.28f), dark);
         Box(machinery, "Shaft back", new(0, shaftCenter, aftEdge + 0.16f), new(shaftWidth, shaftHeight, 0.28f), dark);
-        Box(machinery, "Shaft cap", new(0, balanced ? BalancedShaftTop : 11.42f, DeckZ), new(shaftWidth, 0.12f, hatchDepth + 0.6f), dark);
+        Box(machinery, "Shaft cap", new(0, shaftTop + 0.06f, DeckZ), new(shaftWidth, 0.12f, hatchDepth + 0.6f), dark);
 
     }
 
@@ -209,8 +213,8 @@ internal sealed partial class LiftRoom : MonoBehaviour
             {
                 var z = end * (LoadSize.z * 0.5f - 0.22f);
                 Box(platform, "Load corner marking", new(x, 0.006f, z), new(0.68f, 0.01f, 0.09f), paint, false);
-                Box(platform, "Load corner marking return", new(x + side * 0.30f, 0.006f, z - end * 0.27f),
-                    new(0.09f, 0.01f, 0.58f), paint, false);
+                Box(platform, "Load corner marking return", new(x + side * 0.295f, 0.006f, z - end * 0.3225f),
+                    new(0.09f, 0.01f, 0.555f), paint, false);
             }
             Box(machinery, "Caged corner lamp", new(side * markerX, 0.17f, markerZ + 0.1f), new(0.4f, 0.3f, 0.24f), trim, false);
             Box(machinery, "Lens", new(side * markerX, 0.18f, markerZ - 0.035f), new(0.28f, 0.19f, 0.035f), lens, false);
@@ -221,7 +225,7 @@ internal sealed partial class LiftRoom : MonoBehaviour
         BuildArchitecture(look.Region, trim, accent);
         AddReadout(kind, trim, dark, paint, allowManualActivation);
         AddNavigation(connectToMap);
-        AddAudio();
+        AddAudio(kind);
         Markers(0.32f);
     }
 
@@ -277,8 +281,8 @@ internal sealed partial class LiftRoom : MonoBehaviour
         }
         else
         {
-            Box(machinery, "Terminal support", new(position.x, position.y * 0.5f, position.z + 0.10f),
-                new(0.25f, position.y, 0.25f), surround, false);
+            Box(machinery, "Terminal support", new(position.x, (position.y + 0.10f) * 0.5f, position.z + 0.10f),
+                new(0.25f, position.y - 0.10f, 0.25f), surround, false);
             Box(machinery, "Terminal foot", new(position.x, 0.06f, position.z + 0.10f),
                 new(0.58f, 0.12f, 0.56f), surround, false);
         }
@@ -321,11 +325,12 @@ internal sealed partial class LiftRoom : MonoBehaviour
         const float panelWidth = 0.98f;
         Box(panel, "Control housing", Vector3.zero, new(panelWidth, 0.34f, 0.17f), surround, false);
         controlLight = Material(new Color32(104, 72, 23, 255), true);
-        controlButton = Box(panel, "Interact to extract", new(0f, 0f, -0.102f), new(panelWidth - 0.06f, 0.26f, 0.092f), controlLight)
+        controlButton = Box(panel, "Extraction button", new(0f, 0f, -0.102f), new(panelWidth - 0.06f, 0.26f, 0.092f), controlLight)
             .GetComponent<BoxCollider>();
+        ExtractionButton.Add(controlButton);
         var prompt = Text(panel, "Native interaction", new(0f, 0f, -0.157f), new(panelWidth - 0.08f, 0.25f), 2.2f);
         prompt.color = new Color(0.93f, 0.92f, 0.78f);
-        prompt.text = "INTERACT";
+        prompt.text = "ACTIVATE";
     }
 
     private static TextMeshPro Text(Transform parent, string name, Vector3 position, Vector2 size, float fontSize)
@@ -376,17 +381,6 @@ internal sealed partial class LiftRoom : MonoBehaviour
         }
     }
 
-    private void AddAudio()
-    {
-        effects = Source("Lift sounds", transform);
-        motor = Source("Chain drive", machinery);
-        motor.loop = true;
-        motor.clip = Clip("Chain drive", 1f, 65f, 0.3f, true);
-        warning = Clip("Weight reached", 0.22f, 680f, 0.32f);
-        latch = Clip("Hatch latch", 0.32f, 48f, 0.65f);
-        finish = Clip("Unload confirmation", 0.38f, 440f, 0.31f);
-    }
-
     internal void Display(string text, bool success = false)
     {
         if (readout.text != text)
@@ -419,7 +413,12 @@ internal sealed partial class LiftRoom : MonoBehaviour
             MoveTram(height);
             return;
         }
-        platform.localPosition = new Vector3(0, (balance ? CradleRestY : 0f) + height, DeckZ);
+        if (iris.Count != 0)
+            return;
+        if (balance)
+            balance.MoveHeight(height);
+        else
+            platform.localPosition = new Vector3(0f, height, DeckZ);
         deckCollider.enabled = height == 0f || balance;
         foreach (var side in cageSides)
             side.enabled = height == 0f;
@@ -441,7 +440,9 @@ internal sealed partial class LiftRoom : MonoBehaviour
 
     internal float SupportedPlatformMass => balance ? balance.SupportedMass : 0f;
 
-    internal float MeasurePlatformMass() => balance ? balance.MeasureSupportedMass() : 0f;
+    internal float PlatformHeight => platform.localPosition.y - CradleRestY;
+
+    internal bool PlatformSupports(Rigidbody body) => balance && balance.Supports(body);
 
     internal void ApplyPlatformRotation(Quaternion rotation)
     {
@@ -486,47 +487,6 @@ internal sealed partial class LiftRoom : MonoBehaviour
         Object.Destroy(machinery.gameObject);
     }
 
-    internal void BeginWarning() => effects.PlayOneShot(warning);
-    internal void LockHatch() => effects.PlayOneShot(latch);
-    internal void CompleteAudio() => effects.PlayOneShot(finish);
-    internal void Drive(bool running)
-    {
-        if (running && !motor.isPlaying)
-            motor.Play();
-        else if (!running && motor.isPlaying)
-            motor.Stop();
-    }
-
-    private static AudioSource Source(string name, Transform parent)
-    {
-        var audio = Node(parent, name, new Vector3(0, 2.2f, DeckZ)).gameObject.AddComponent<AudioSource>();
-        audio.playOnAwake = false;
-        audio.spatialBlend = 1f;
-        audio.minDistance = 2f;
-        audio.maxDistance = 17f;
-        audio.volume = 0.52f;
-        return audio;
-    }
-
-    private AudioClip Clip(string name, float seconds, float frequency, float noise, bool loop = false)
-    {
-        const int rate = 24000;
-        var samples = new float[(int)(rate * seconds)];
-        var random = new System.Random(42);
-        for (var i = 0; i < samples.Length; i++)
-        {
-            var t = i / (float)rate;
-            var fade = loop ? 0.27f + 0.58f * Mathf.Pow(1f - t * 8f % 1f, 10f)
-                : Mathf.Min(1f, t * 160f) * Mathf.Pow(1f - t / seconds, 1.8f);
-            var grit = (float)(random.NextDouble() * 2 - 1);
-            samples[i] = (Mathf.Sin(Mathf.PI * 2f * frequency * t) * 0.34f + grit * noise) * fade * 0.55f;
-        }
-        var clip = AudioClip.Create(name, samples.Length, 1, rate, false);
-        clip.SetData(samples, 0);
-        clips.Add(clip);
-        return clip;
-    }
-
     private Light Lamp(Vector3 position, Color color, float range, Transform? parent = null)
     {
         var light = Node(parent ? parent : transform, "Local lamp", position).gameObject.AddComponent<Light>();
@@ -562,7 +522,7 @@ internal sealed partial class LiftRoom : MonoBehaviour
         return node;
     }
 
-    private static BoxCollider SafeLoadArea(Transform frame, Vector3 size, float bottom)
+    private BoxCollider SafeLoadArea(Transform frame, Vector3 size, float bottom)
     {
         // Stock safe areas use the Cart tag without a PhysGrabCart parent.
         var tag = Node(frame, "Extraction drop protection", new(0, bottom + size.y * 0.5f, 0)).gameObject;
@@ -570,6 +530,8 @@ internal sealed partial class LiftRoom : MonoBehaviour
         var trigger = tag.AddComponent<BoxCollider>();
         trigger.isTrigger = true;
         trigger.size = size;
+        safeLoadAreas.Add(trigger);
+        ExtractionFrogSafety.AddArea(trigger);
         return trigger;
     }
 
@@ -589,6 +551,8 @@ internal sealed partial class LiftRoom : MonoBehaviour
 
     private void OnDestroy()
     {
+        foreach (var area in safeLoadAreas)
+            ExtractionFrogSafety.RemoveArea(area);
         if (drawerSlideMaterial)
             Object.Destroy(drawerSlideMaterial);
         foreach (var mesh in machineryMeshes)

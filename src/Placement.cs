@@ -35,6 +35,7 @@ internal static class Placement
             if (!Plugin.Settings.AllowsBonus || (SemiFunc.IsMultiplayer() && !RivalsLiftNetwork.CanPlace) ||
                 !__instance.Level || !SemiFunc.RunIsLevel(__instance.Level) ||
                 !TileLook.TrySelect(__instance.Level, Plugin.GlobalDefault.Value, out var look) ||
+                (SemiFunc.IsMultiplayer() && !RivalsLiftNetwork.SupportsMap(look.Region)) ||
                 __instance.LevelParent.GetComponentInChildren<LiftRoom>(true) ||
                 __instance.Level.ConnectObject == null)
                 return;
@@ -155,7 +156,8 @@ internal static class Placement
             var top = kind == ExtractionKind.Balanced ? LiftRoom.BalancedShaftTop + 0.06f : 11.34f;
             var intrusions = Physics.OverlapBox(slot.Center + Vector3.up * ((top + bottom) * 0.5f), new Vector3(7.18f, (top - bottom) * 0.5f, 7.18f),
                 rotation, Physics.AllLayers, QueryTriggerInteraction.Ignore);
-            if (intrusions.Length > 0 || !Walkable(entry, slot.Inward, rotation))
+            var nativeRegion = LiftRules.SelectRegion(generator.Level.name, generator.Level.NarrativeName, Region.None);
+            if (intrusions.Length > 0 || !Walkable(entry, slot.Inward, rotation, nativeRegion))
             {
                 Plugin.Log.LogDebug($"Slot ({slot.X},{slot.Y}) {slot.Parent.name}: {(intrusions.Length > 0 ? string.Join(", ", intrusions.Take(4).Select(c => c.name + " " + c.bounds)) : "approach rejected")}");
                 return false;
@@ -300,10 +302,14 @@ internal static class Placement
             .Select(prop => new PropState(prop, prop.ConnectedParent.activeSelf, prop.NotConnectedParent.activeSelf,
                 PropConnected.GetValue(prop) is true)).ToArray();
 
-    private static bool Walkable(Vector3 entry, Vector3 inward, Quaternion rotation)
+    private static bool Walkable(Vector3 entry, Vector3 inward, Quaternion rotation, Region nativeRegion)
     {
         var approach = entry - inward * 1.15f;
-        var overlaps = Physics.OverlapBox(approach + Vector3.up * 0.98f, new Vector3(1.05f, 0.86f, 1.17f), rotation,
+        // The Manor has single-leaf doors with narrower native jambs.
+        var manor = nativeRegion == Region.Manor;
+        var halfWidth = manor ? 0.63f : 1.05f;
+        var floorOffset = manor ? 0.48f : 0.8f;
+        var overlaps = Physics.OverlapBox(approach + Vector3.up * 0.98f, new Vector3(halfWidth, 0.86f, 1.17f), rotation,
             Physics.AllLayers, QueryTriggerInteraction.Ignore);
         if (overlaps.Length > 0)
         {
@@ -311,7 +317,7 @@ internal static class Placement
             return false;
         }
         var right = rotation * Vector3.right;
-        foreach (var offset in new[] { -0.8f, 0f, 0.8f })
+        foreach (var offset in new[] { -floorOffset, 0f, floorOffset })
         {
             var point = approach + right * offset + Vector3.up * 0.45f;
             if (!Physics.Raycast(point, Vector3.down, out var floor, 0.67f, Physics.AllLayers,

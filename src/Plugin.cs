@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace MoreExtractTypes;
 
-[BepInPlugin(Id, "More Extract Types", "1.1.0")]
+[BepInPlugin(Id, "More Extract Types", "1.2.0")]
 [BepInDependency("repo.rivals", BepInDependency.DependencyFlags.SoftDependency)]
 public sealed class Plugin : BaseUnityPlugin
 {
@@ -47,7 +47,7 @@ public sealed class Plugin : BaseUnityPlugin
         Appearance = Config.Bind("Placement", "ChancePercent", 100,
             new ConfigDescription("Chance in percent to look for a bonus room on each supported mission.", new AcceptableValueRange<int>(0, 100)));
         GlobalDefault = Config.Bind("Placement", "GlobalDefault", Region.None,
-            "Design for maps without an assigned room: None, Station, Museum, or Academy. Native assignments take precedence.");
+            "Room theme for maps without a native assignment. Choose None, Station, Museum, Academy, or Manor.");
         Settings = new ExtractionSettings(Config);
         patches = new Harmony(Id);
         try
@@ -58,8 +58,11 @@ public sealed class Plugin : BaseUnityPlugin
                 postfix: new HarmonyMethod(typeof(MissionClock), nameof(MissionClock.AfterGeneration)));
             InspectionMode.Install(patches);
             StandardExtractions.Install(patches);
+            ExtractionFrogSafety.Install(patches);
             patches.Patch(AccessTools.DeclaredMethod(typeof(PhysGrabber), "StartGrabbingPhysObject"),
                 postfix: new HarmonyMethod(typeof(LiftRoom), nameof(LiftRoom.AfterNativeGrab)));
+            patches.Patch(AccessTools.DeclaredMethod(typeof(PhysGrabber), "StartGrabbingPhysObject"),
+                postfix: new HarmonyMethod(typeof(ExtractionButton), nameof(ExtractionButton.OnGrab)));
             if (RivalsBridge.Available)
                 patches.Patch(AccessTools.DeclaredMethod(typeof(MultiplayerPool), "Instantiate"),
                     prefix: new HarmonyMethod(typeof(RivalsLiftNetwork), nameof(RivalsLiftNetwork.CreatePrefab)));

@@ -55,8 +55,8 @@ internal sealed partial class LiftRoom
                 var jamb = side * (width / 2f - 0.46f);
                 Box(frame, "Baggage door jamb", new(jamb, 1.415f, front), new(0.64f, 2.89f, 0.18f), enamel);
                 Box(frame, "Carriage brass stripe", new(jamb, 0.78f, front - 0.10f), new(0.60f, 0.10f, 0.035f), brass, false);
-                var leaf = Node(frame, "Sliding baggage door", new(side * (width / 2f - 0.32f), 1.26f, front + 0.08f));
-                Box(leaf, "Door panel", Vector3.zero, new((width - 1.55f) / 2f, 2.52f, 0.13f), enamel);
+                var leaf = Node(frame, "Sliding baggage door", new(side * (width / 2f - 0.32f), 1.30f, front + 0.08f));
+                Box(leaf, "Door panel", Vector3.zero, new((width - 1.55f) / 2f - 0.018f, 2.44f, 0.13f), enamel);
                 Box(leaf, "Door handle", new(-side * 0.25f, 0.04f, -0.09f), new(0.09f, 0.36f, 0.09f), brass, false);
                 Box(leaf, "Door accent", new(0, -0.48f, -0.071f), new((width - 1.55f) / 2f, 0.10f, 0.028f), brass, false);
                 doors[side > 0 ? 1 : 0] = leaf;

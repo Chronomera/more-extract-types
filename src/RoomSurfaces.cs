@@ -70,6 +70,12 @@ internal sealed class RoomSurfaces
                 ["Museum Dirty Walls 01", "Wall Museum Concrete Bright"],
                 ["Floor_Museum_Concrete_Bright World Space", "Floor_Museum_Wood World Space"],
                 "Museum Ceiling", "Floor_Museum_Wood World Space", new Color(0.97f, 0.83f, 0.67f)),
+            Region.Manor => new Style(
+                ["level/manor/modules/module - manor - e - 2 - basement extract", "level/manor/modules/module - manor - n - 1 - cross corridors",
+                    "level/manor/start room/start room - manor - manor entrance"],
+                ["Wall Wallpaper Old 2", "Wall Manor Wood", "Wallpaper Mansion Red", "Wall Wood Short", "Wall Brick01"],
+                ["Floor Wooden 2", "Floor Manor Red Rug"],
+                "Ceiling Wood Dark01", "Wooden Detail", new Color(0.96f, 0.77f, 0.51f)),
             _ => new Style(
                 ["level/wizard/modules/module - wizard - n - 1 - hallway", "level/wizard/modules/module - wizard - e - 1 - dorm extract"],
                 ["Wall Brick Rock Blue", "Wall Brick Rock", "Wall Wizard Stars", "Wall Wood Planks", "Wall Botanical"],

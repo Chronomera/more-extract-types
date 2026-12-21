@@ -1,6 +1,6 @@
 namespace MoreExtractTypes;
 
-internal enum Region { None, Station, Museum, Academy }
+internal enum Region { None = 0, Station = 1, Museum = 2, Academy = 3, Manor = 4 }
 
 internal static class LiftRules
 {
@@ -10,7 +10,8 @@ internal static class LiftRules
             ("Level - Arctic", "McJannek Station") => Region.Station,
             ("Level - Museum", "Museum of Human Art") => Region.Museum,
             ("Level - Wizard", "Swiftbroom Academy") => Region.Academy,
-            _ => fallback is Region.Station or Region.Museum or Region.Academy ? fallback : Region.None
+            ("Level - Manor", "Headman Manor") => Region.Manor,
+            _ => fallback is Region.Station or Region.Museum or Region.Academy or Region.Manor ? fallback : Region.None
         };
 
     internal static int NativeCredit(int stockDollars) => Math.Max(stockDollars, 0) / 1000;

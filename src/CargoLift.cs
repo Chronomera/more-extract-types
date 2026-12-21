@@ -6,8 +6,7 @@ namespace MoreExtractTypes;
 
 internal sealed class CargoLift : MonoBehaviour
 {
-    private const float CrankActivationDegrees = 12f;
-    private const float CrankDegreesPerShaft = 1_080f;
+    private const float CrankClaimTravel = 0.07f;
     private static readonly AccessTools.FieldRef<PhysGrabCart, List<PhysGrabObject>> CartContents =
         AccessTools.FieldRefAccess<PhysGrabCart, List<PhysGrabObject>>("itemsInCart");
     private static readonly HashSet<string> StockNames = LoadStockNames();
@@ -54,17 +53,16 @@ internal sealed class CargoLift : MonoBehaviour
     private float[] carriedPositions = [];
     private int measuredDollars;
     private int tramCredit;
-    private float crankingToStart;
+    private float crankingToClaim;
     private int crankingActor;
-    private float committedMass;
-    private bool crankMoving;
+    private float crankTravel;
     private readonly Dictionary<int, RemoteCargo> remoteCargo = new();
 
     internal LiftSnapshot Snapshot => new(liftHeight, hatch, (int)stage, ownerActor, display, carriedViews, carriedPositions);
     internal ManualExtractSnapshot ManualSnapshot => new(room.InteractionReady, measuredDollars,
-        plan.Target, plan.Minimum, plan.Maximum, room.PlatformRotation, crankMoving);
+        plan.Target, plan.Minimum, plan.Maximum, room.PlatformRotation, crankTravel);
     internal DrawerExtractSnapshot DrawerSnapshot => new(room.SeatedDrawerMask, room.ReadyDrawerMask,
-        room.CompletedDrawerMask, room.ProcessedDrawerMask, room.DrawerRecipeIds);
+        room.CompletedDrawerMask, room.ProcessedDrawerMask, room.DrawerRecipeIds, room.DrawerRecipeKeys);
     internal ExtractionKind Kind => plan.Kind;
     internal bool IsTram => plan.Kind == ExtractionKind.Expiring;
 
@@ -118,8 +116,8 @@ internal sealed class CargoLift : MonoBehaviour
     {
         room.SetInteractionReady(stage == Stage.Loading && snapshot.Ready);
         room.ApplyPlatformRotation(snapshot.Tilt);
-        if (Kind == ExtractionKind.Balanced)
-            room.Drive(stage == Stage.Ascending && snapshot.Moving);
+        if (Kind == ExtractionKind.Balanced && float.IsFinite(snapshot.CrankTravel))
+            room.DriveCrank(snapshot.CrankTravel);
         if (Kind == ExtractionKind.ValuePrecision && float.IsFinite(snapshot.Target) && float.IsFinite(snapshot.Lower) &&
             float.IsFinite(snapshot.Upper) && snapshot.Lower >= 0f && snapshot.Target >= snapshot.Lower &&
             snapshot.Target <= snapshot.Upper && snapshot.Dollars >= 0)
@@ -128,7 +126,7 @@ internal sealed class CargoLift : MonoBehaviour
     }
 
     internal void ApplyDrawerSnapshot(DrawerExtractSnapshot snapshot) =>
-        room.ApplyDrawerState(snapshot.Seated, snapshot.Ready, snapshot.Completed, snapshot.Processed, snapshot.Recipes);
+        room.ApplyDrawerState(snapshot.Seated, snapshot.Ready, snapshot.Completed, snapshot.Processed, snapshot.Recipes, snapshot.RecipeKeys);
 
     internal void ApplySnapshot(LiftSnapshot snapshot)
     {
@@ -203,21 +201,30 @@ internal sealed class CargoLift : MonoBehaviour
         {
             var slot = Kind == ExtractionKind.ConveyorChutes ? room.ReadDrawerActivation() : -1;
             if (slot >= 0 || (Kind != ExtractionKind.ConveyorChutes && room.IsInteractionRequested()))
-            {
-                if (shared)
-                    GetComponent<RivalsLiftNetwork>().RequestActivation(slot);
-                else
-                {
-                    requestedDrawer = slot;
-                    pressed = true;
-                }
-            }
+                TryActivate(slot);
         }
 
         if (plan.Kind == ExtractionKind.Expiring && !expiringDiscovered && Plugin.Settings.Expiring.Remote &&
             LevelGenerator.Instance && LevelGenerator.Instance.Generated && SemiFunc.PlayerGetLocal() is { } player && player &&
             InRoom(player.transform.position))
             expiringDiscovered = true;
+    }
+
+    internal void TryActivate(int slot)
+    {
+        if (!manual || stage != Stage.Loading)
+            return;
+        if (Kind == ExtractionKind.ConveyorChutes
+            ? slot < 0 || slot >= room.TotalDrawers || (room.ReadyDrawerMask & (1 << slot)) == 0
+            : slot != -1 || !room.InteractionReady)
+            return;
+        if (shared)
+            GetComponent<RivalsLiftNetwork>().RequestActivation(slot);
+        else if (!pressed)
+        {
+            requestedDrawer = slot;
+            pressed = true;
+        }
     }
 
     private void OnGUI()
@@ -238,10 +245,15 @@ internal sealed class CargoLift : MonoBehaviour
 
     private void FixedUpdate()
     {
-        if (!LevelGenerator.Instance || !LevelGenerator.Instance.Generated ||
-            (SemiFunc.IsMultiplayer() && (!shared || !PhotonNetwork.IsMasterClient || !RivalsBridge.OwnsAuthority)))
+        if (!LevelGenerator.Instance || !LevelGenerator.Instance.Generated)
             return;
         var delta = Time.fixedDeltaTime;
+        if (SemiFunc.IsMultiplayer() && (!shared || !PhotonNetwork.IsMasterClient || !RivalsBridge.OwnsAuthority))
+        {
+            if (shared && Kind == ExtractionKind.Gilded)
+                room.UpdateGildedIntake(GildedStrength(), delta, authoritative: false);
+            return;
+        }
         switch (stage)
         {
             case Stage.Loading:
@@ -255,6 +267,12 @@ internal sealed class CargoLift : MonoBehaviour
                 Settle(delta);
                 break;
             case Stage.Complete:
+                if (Kind == ExtractionKind.Balanced)
+                {
+                    room.UpdateBalance(delta);
+                    MoveBalanced(room.SupportedPlatformMass);
+                    break;
+                }
                 hatch = Mathf.MoveTowards(hatch, 0f, delta * 1.55f);
                 room.Hatch(hatch);
                 if (hatch == 0f)
@@ -274,18 +292,16 @@ internal sealed class CargoLift : MonoBehaviour
             UpdateSwitchback(delta);
             return;
         }
-        if (plan.Kind == ExtractionKind.Balanced)
-            room.UpdateBalance(delta);
+        if (Kind == ExtractionKind.Balanced)
+        {
+            UpdateBalanced(delta);
+            return;
+        }
         var expiring = plan.Kind == ExtractionKind.Expiring;
         var heldForInspection = expiring && float.IsPositiveInfinity(plan.Deadline);
         var due = expiring && MissionClock.Elapsed >= plan.Deadline;
         Scan(out var load, out var clear, out var still, timed: expiring,
             frame: expiring ? room.TramFrame(LiftRoom.SoloCarriage) : null);
-        if (Kind == ExtractionKind.Balanced)
-        {
-            UpdateCrankLoad(load);
-            return;
-        }
         room.ShowMeasuredValue(plan, load);
         measuredDollars = load.Dollars;
         var same = previousLoad.Count == cargo.Count && cargo.All(item => previousLoad.Contains(item.Id));
@@ -307,7 +323,7 @@ internal sealed class CargoLift : MonoBehaviour
                 previousLoad.Add(item.Id);
         }
 
-        var ready = clear && still && same && plan.Ready(load) &&
+        var ready = (clear || Kind == ExtractionKind.Gilded) && still && same && plan.Ready(load) &&
             (!shared || RivalsBridge.CanStart && (manual || ownerActor > 0 || pendingActor > 0));
         if (expiring && !heldForInspection && (due || pressed))
         {
@@ -344,7 +360,7 @@ internal sealed class CargoLift : MonoBehaviour
             hatch = Mathf.MoveTowards(hatch, 0f, delta * 1.4f);
             room.Hatch(hatch);
             room.Markers(0.32f);
-            Show(clear || expiring ? LoadText(load) : $"CLEAR DECK\n{LoadText(load)}");
+            Show(clear || expiring || Kind == ExtractionKind.Gilded ? LoadText(load) : $"CLEAR DECK\n{LoadText(load)}");
             var requested = TakeActivation(out var actor);
             if (expiring || stillTime < (manual ? 0.2f : 0.85f) || hatch > 0f || (manual && !requested))
                 return;
@@ -366,31 +382,52 @@ internal sealed class CargoLift : MonoBehaviour
             Rise(delta);
     }
 
-    private void UpdateCrankLoad(LoadSummary load)
+    private void UpdateBalanced(float delta)
     {
-        var input = room.ReadCrank(Mathf.Max(load.Mass, room.SupportedPlatformMass), shared);
-        var ready = plan.Ready(load) && (!shared || RivalsBridge.CanStart);
-        Show(ready ? $"{LoadText(load)}\nCRANK CLOCKWISE" : LoadText(load));
-        if (!ready || !input.Held || (shared && input.Actor <= 0))
+        room.UpdateBalance(delta);
+        Scan(out var load, out _, out _, timed: false);
+        if (liftHeight >= LiftRoom.Travel && room.PlatformHeight >= LiftRoom.Travel - 0.015f && plan.Ready(load) &&
+            (!shared || ownerActor > 0 && RivalsBridge.CanStart) && Commit())
         {
-            crankingToStart = 0f;
+            crankTravel = 0f;
+            room.Drive(false);
+            room.BeginWarning();
+            stage = Stage.Settling;
+            Show("UNLOADING");
             return;
         }
-        if (crankingActor != input.Actor)
-        {
-            crankingActor = input.Actor;
-            crankingToStart = 0f;
-        }
-        crankingToStart = Mathf.Max(0f, crankingToStart + input.ClockwiseDegrees);
-        if (crankingToStart < CrankActivationDegrees)
-            return;
 
-        crankingToStart = 0f;
-        ownerActor = input.Actor;
-        if (!Commit())
-            return;
-        room.BeginWarning();
-        committedMass = load.Mass;
+        var previousHeight = liftHeight;
+        var input = MoveBalanced(room.SupportedPlatformMass);
+        if (shared && liftHeight == 0f)
+        {
+            ownerActor = 0;
+            crankingActor = 0;
+            crankingToClaim = 0f;
+        }
+        else if (shared && ownerActor == 0 && input.Actor > 0)
+        {
+            if (crankingActor != input.Actor)
+            {
+                crankingActor = input.Actor;
+                crankingToClaim = 0f;
+            }
+            crankingToClaim += liftHeight - previousHeight;
+            if (crankingToClaim >= CrankClaimTravel)
+                ownerActor = input.Actor;
+        }
+        var travel = Mathf.FloorToInt(liftHeight / LiftRoom.Travel * 100f);
+        Show($"{LoadText(load)}\n{(liftHeight < previousHeight ? "UNWINDING" : "CRANK CLOCKWISE")} · {travel}%");
+    }
+
+    private LiftRoom.CrankInput MoveBalanced(float mass)
+    {
+        var input = room.AdvanceCrank(liftHeight, mass, shared);
+        crankTravel = input.Height - liftHeight;
+        room.DriveCrank(crankTravel);
+        room.Deck(input.Height);
+        liftHeight = input.Height;
+        return input;
     }
 
     private bool TakeActivation(out int actor)
@@ -483,19 +520,21 @@ internal sealed class CargoLift : MonoBehaviour
             var tracked = new Committed(item, body.position, body.isKinematic, body.detectCollisions);
             committed.Add(tracked);
             committedItems.Add(item.Item);
+            ExtractionFrogSafety.Commit(item.Item.Physical);
             item.Item.Physical.OverrideGrabDisable(2f);
             body.isKinematic = true;
             body.detectCollisions = false;
         }
         if (shared)
         {
+            // Clients reconstruct absolute cargo positions by adding the lift travel to the packet origin.
+            var origin = Kind == ExtractionKind.Balanced ? transform.up * liftHeight : Vector3.zero;
             carriedViews = committed.Select(item => item.Cargo.Id).ToArray();
-            carriedPositions = committed.SelectMany(item => new[] { item.Position.x, item.Position.y, item.Position.z }).ToArray();
+            carriedPositions = committed.Select(item => item.Position - origin)
+                .SelectMany(position => new[] { position.x, position.y, position.z }).ToArray();
         }
         stage = Stage.Ascending;
-        if (plan.Kind == ExtractionKind.Balanced && Plugin.Settings.Debug)
-            Plugin.Log.LogInfo($"Balanced committed {committed.Count} valuables worth ${committedItems.Sum(item => (long)item.Dollars)} before ascent.");
-        Show(plan.Kind switch { ExtractionKind.Expiring => "DEPARTING", ExtractionKind.Balanced => "CRANK CLOCKWISE\n0% RAISED",
+        Show(plan.Kind switch { ExtractionKind.Expiring => "DEPARTING", ExtractionKind.Balanced => "UNLOADING", ExtractionKind.Gilded => "INTAKE ACTIVE",
             ExtractionKind.ConveyorChutes => "CONVEYING", _ => "LIFTING ↑" });
         room.Drive(Kind != ExtractionKind.Balanced);
         elapsed = 0f;
@@ -567,7 +606,8 @@ internal sealed class CargoLift : MonoBehaviour
             if (!scanned.Add(id))
                 continue;
             var body = physical.rb;
-            if (!Fits(body, deck) || (timed && (physical.grabbed || physical.grabbedLocal || body.isKinematic)))
+            if (!Fits(body, deck) || (timed && (physical.grabbed || physical.grabbedLocal || body.isKinematic)) ||
+                (Kind == ExtractionKind.Balanced && (physical.grabbed || physical.grabbedLocal || !room.PlatformSupports(body))))
             {
                 clear = false;
                 continue;
@@ -626,11 +666,13 @@ internal sealed class CargoLift : MonoBehaviour
 
     private void Rise(float delta)
     {
-        var duration = plan.Kind == ExtractionKind.Expiring ? 4.8f : 7.4f;
-        var height = Kind == ExtractionKind.Balanced ? CrankHeight() : TimedHeight(delta, duration);
+        var duration = Kind switch { ExtractionKind.Expiring => 4.8f, ExtractionKind.Gilded => 4.6f, _ => 7.4f };
+        var height = TimedHeight(delta, duration);
         liftHeight = height;
         room.Deck(height);
         room.Markers(1.1f);
+        if (Kind == ExtractionKind.Gilded)
+            room.UpdateGildedIntake(GildedStrength(), delta, authoritative: true);
         foreach (var item in committed)
         {
             var physical = item.Cargo.Item.Physical;
@@ -641,34 +683,20 @@ internal sealed class CargoLift : MonoBehaviour
         }
         if (height < LiftRoom.Travel)
             return;
-        if (Kind == ExtractionKind.Balanced)
-        {
-            crankMoving = false;
-            room.LockCrank();
-        }
         room.Drive(false);
-        if (plan.Kind == ExtractionKind.Balanced && Plugin.Settings.Debug)
-            Plugin.Log.LogInfo($"Balanced delivered {committed.Count(item => item.Cargo.Item.Physical)}/{committed.Count} committed valuables for unloading.");
         stage = Stage.Settling;
+        if (Kind == ExtractionKind.Gilded)
+            room.UpdateGildedIntake(0f, delta, authoritative: true);
         Show("UNLOADING");
     }
+
+    private float GildedStrength() => stage == Stage.Ascending ? 0.35f + 0.65f * Mathf.Clamp01(liftHeight / 1.4f) : 0f;
 
     private float TimedHeight(float delta, float duration)
     {
         elapsed = Mathf.Min(elapsed + delta, duration);
         return Kind == ExtractionKind.Expiring ? LiftRoom.Travel * elapsed / duration
             : Mathf.SmoothStep(0f, LiftRoom.Travel, elapsed / duration);
-    }
-
-    private float CrankHeight()
-    {
-        var input = room.ReadCrank(committedMass + room.MeasurePlatformMass(), shared);
-        var turn = input.Held ? Mathf.Max(0f, input.ClockwiseDegrees) : 0f;
-        crankMoving = turn > 0.05f;
-        room.Drive(crankMoving);
-        var height = Mathf.Min(LiftRoom.Travel, liftHeight + turn * (LiftRoom.Travel / CrankDegreesPerShaft));
-        Show($"CRANK CLOCKWISE\n{Mathf.FloorToInt(height / LiftRoom.Travel * 100f)}% RAISED");
-        return height;
     }
 
     private void Settle(float delta)
@@ -709,6 +737,8 @@ internal sealed class CargoLift : MonoBehaviour
 
             var rawDollars = shared ? dollars : settlement.Dollars;
             stage = Stage.Complete;
+            foreach (var item in committedItems)
+                ExtractionFrogSafety.Release(item.Physical);
             committed.Clear();
             committedItems.Clear();
             carriedViews = [];
@@ -759,7 +789,7 @@ internal sealed class CargoLift : MonoBehaviour
         room.Display(WithOwner(text), success);
     }
 
-    private string WithOwner(string text) => (shared && (stage != Stage.Loading || Kind == ExtractionKind.ConveyorChutes)
+    private string WithOwner(string text) => (shared && (stage != Stage.Loading || Kind is ExtractionKind.ConveyorChutes or ExtractionKind.Balanced)
         ? RivalsBridge.CrewSide(ownerActor) : 0) switch
     {
         1 => text + "\nYOUR CREW",
@@ -845,6 +875,7 @@ internal sealed class CargoLift : MonoBehaviour
                     continue;
                 cargo = new RemoteCargo(physical, physical.rb.isKinematic, physical.rb.detectCollisions);
                 remoteCargo.Add(id, cargo);
+                ExtractionFrogSafety.Commit(physical);
             }
             if (!cargo.Physical || !cargo.Physical.rb)
                 continue;
@@ -863,6 +894,7 @@ internal sealed class CargoLift : MonoBehaviour
     {
         foreach (var cargo in remoteCargo.Values)
         {
+            ExtractionFrogSafety.Release(cargo.Physical);
             if (!cargo.Physical || !cargo.Physical.rb)
                 continue;
             cargo.Physical.rb.detectCollisions = cargo.DetectCollisions;
@@ -878,6 +910,7 @@ internal sealed class CargoLift : MonoBehaviour
         {
             var item = committed[i];
             var physical = item.Cargo.Item.Physical;
+            ExtractionFrogSafety.Release(physical);
             if (item.Removed || (!shared && i < settlement.ConsumedCount) || !physical || !physical.rb)
                 continue;
             var body = physical.rb;

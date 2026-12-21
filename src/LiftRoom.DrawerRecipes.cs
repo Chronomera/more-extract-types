@@ -14,6 +14,8 @@ internal sealed partial class LiftRoom
     private const float RecipeDepth = 0.66f;
     private const float RecipeHeight = 0.41f;
     private const float PackingGap = 0.035f;
+    private const int MaximumRecipeKeyLength = 200;
+    private static readonly StringComparer RecipeNames = StringComparer.OrdinalIgnoreCase;
     private static readonly AccessTools.FieldRef<ValuableDirector, bool> LevelLootReady =
         AccessTools.FieldRefAccess<ValuableDirector, bool>("setupComplete");
     private static readonly AccessTools.FieldRef<PhysGrabHinge, Transform> DoorPivot =
@@ -29,10 +31,12 @@ internal sealed partial class LiftRoom
 
     private PhysGrabHinge[]? drawerEntranceDoors;
     private int[] drawerRecipes = [];
-    private PhysGrabObject?[] drawerAssignedItems = [];
+    private string[] drawerRecipeKeys = [];
+    private float nextPortraitSearch;
 
     internal bool DrawerRecipesInitialized => drawerRecipes.Length != 0;
     internal int[] DrawerRecipeIds => drawerRecipes;
+    internal string[] DrawerRecipeKeys => drawerRecipeKeys;
     internal int AvailableDrawerMask { get; private set; }
 
     private void InitializeDrawerRecipes()
@@ -48,16 +52,19 @@ internal sealed partial class LiftRoom
                 !ValuableData.TryRead(physical, out var item) || item.Dollars == 0 || DrawerIdentity(physical) == 0 ||
                 !TryDrawerDimensions(physical.rb, out var size))
                 continue;
-            choices.Add(new DrawerChoice(item, DrawerCaption(valuable.name), size));
+            var key = DrawerPrefabName(valuable.name);
+            if (ValidRecipeKey(key))
+                choices.Add(new DrawerChoice(item, key, size));
         }
 
         // A framed object must be visually distinguishable from the other requests.
         var pool = choices.OrderBy(choice => choice.Size.x * choice.Size.y * choice.Size.z)
-            .GroupBy(choice => choice.Caption, StringComparer.OrdinalIgnoreCase).Select(group => group.First())
+            .GroupBy(choice => DrawerCaption(choice.PrefabName), RecipeNames).Select(group => group.First())
             .Take(32).ToArray();
         var pairs = SelectDrawerPairs(pool, drawerSlots.Count);
         drawerRecipes = new int[drawerSlots.Count * 2];
-        drawerAssignedItems = new PhysGrabObject?[drawerRecipes.Length];
+        drawerRecipeKeys = new string[drawerRecipes.Length];
+        Array.Fill(drawerRecipeKeys, string.Empty);
         for (var i = 0; i < pairs.Count; i++)
         {
             var (first, second) = pairs[i];
@@ -67,14 +74,14 @@ internal sealed partial class LiftRoom
         }
 
         if (Plugin.Settings.Debug)
-            Plugin.Log.LogInfo($"Conveyor assigned {pairs.Count} exact pairs from {choices.Count} small live valuables after the entrance opened.");
+            Plugin.Log.LogInfo($"Conveyor assigned {pairs.Count} prefab pairs from {choices.Count} small live valuables after the entrance opened.");
     }
 
     private void AssignDrawerItem(int index, DrawerChoice choice)
     {
         drawerRecipes[index] = DrawerIdentity(choice.Item.Physical);
-        drawerAssignedItems[index] = choice.Item.Physical;
-        PopulateDrawerPortrait(drawerSlots[index / 2].Controls.Portraits[index % 2], drawerRecipes[index], choice.Item.Valuable);
+        drawerRecipeKeys[index] = choice.PrefabName;
+        PopulateDrawerPortrait(drawerSlots[index / 2].Controls.Portraits[index % 2], choice.PrefabName, choice.Item.Valuable);
     }
 
     private bool DrawerRoomOpened()
@@ -239,11 +246,12 @@ internal sealed partial class LiftRoom
     {
         if (drawerContents.Count != 2)
             return false;
-        var a = DrawerIdentity(drawerContents[0].Physical);
-        var b = DrawerIdentity(drawerContents[1].Physical);
-        var expectedA = drawerRecipes[index * 2];
-        var expectedB = drawerRecipes[index * 2 + 1];
-        return (a == expectedA && b == expectedB) || (a == expectedB && b == expectedA);
+        var a = DrawerPrefabName(drawerContents[0].Valuable.name);
+        var b = DrawerPrefabName(drawerContents[1].Valuable.name);
+        var expectedA = drawerRecipeKeys[index * 2];
+        var expectedB = drawerRecipeKeys[index * 2 + 1];
+        return (RecipeNames.Equals(a, expectedA) && RecipeNames.Equals(b, expectedB)) ||
+            (RecipeNames.Equals(a, expectedB) && RecipeNames.Equals(b, expectedA));
     }
 
     private void RefreshDrawerReadiness()
@@ -258,11 +266,6 @@ internal sealed partial class LiftRoom
         {
             if (!DrawerSocketAvailable(index))
                 continue;
-            if (!drawerAssignedItems[index * 2] || !drawerAssignedItems[index * 2 + 1])
-            {
-                DrawerRejection ??= "A REQUESTED VALUABLE IS GONE";
-                continue;
-            }
             if (drawerSlots[index].Drawer is not { } drawer)
                 continue;
             if (ReadDrawerContents(drawer) is { } rejection)
@@ -280,8 +283,14 @@ internal sealed partial class LiftRoom
         if (ReadyDrawerMask == 0 || !SemiFunc.InputDown(InputKey.Interact))
             return -1;
         var camera = SemiFunc.MainCamera();
-        if (!camera || !Physics.Raycast(camera.transform.position, camera.transform.forward, out var hit, 3f,
-                Physics.AllLayers, QueryTriggerInteraction.Ignore))
+        if (!camera)
+            return -1;
+        return FindDrawerControl(new Ray(camera.transform.position, camera.transform.forward));
+    }
+
+    private int FindDrawerControl(Ray aim)
+    {
+        if (!Physics.Raycast(aim, out var hit, 3f, Physics.AllLayers, QueryTriggerInteraction.Ignore))
             return -1;
         for (var i = 0; i < drawerSlots.Count; i++)
         {
@@ -294,25 +303,32 @@ internal sealed partial class LiftRoom
     internal bool IsNearDrawerControl(int index, Vector3 position) => DrawerSocketAvailable(index) &&
         (drawerSlots[index].Controls.Button.ClosestPoint(position) - position).sqrMagnitude <= 3.5f * 3.5f;
 
-    internal void ApplyDrawerState(int seated, int ready, int completed, int processed, int[] recipes)
+    internal void ApplyDrawerState(int seated, int ready, int completed, int processed, int[] recipes, string[] keys)
     {
-        if (drawerSlots.Count == 0 || recipes.Length != drawerSlots.Count * 2 || recipes.Any(id => id < 0) ||
+        if (drawerSlots.Count == 0 || recipes.Length != drawerSlots.Count * 2 || keys.Length != recipes.Length || recipes.Any(id => id < 0) ||
             recipes.Where(id => id != 0).Distinct().Count() != recipes.Count(id => id != 0))
             return;
 
-        var newRecipes = !drawerRecipes.SequenceEqual(recipes);
+        var newRecipes = !drawerRecipes.SequenceEqual(recipes) || !drawerRecipeKeys.SequenceEqual(keys, RecipeNames);
         if (newRecipes)
         {
+            var available = 0;
+            var unique = new HashSet<string>(RecipeNames);
             for (var i = 0; i < drawerSlots.Count; i++)
             {
-                if ((recipes[i * 2] == 0) != (recipes[i * 2 + 1] == 0))
+                var first = i * 2;
+                var second = first + 1;
+                if (recipes[first] == 0 && recipes[second] == 0 && keys[first] == "" && keys[second] == "")
+                    continue;
+                if (recipes[first] == 0 || recipes[second] == 0 || !ValidRecipeKey(keys[first]) || !ValidRecipeKey(keys[second]) ||
+                    !unique.Add(keys[first]) || !unique.Add(keys[second]))
                     return;
+                available |= 1 << i;
             }
             drawerRecipes = recipes;
-            AvailableDrawerMask = 0;
-            for (var i = 0; i < drawerSlots.Count; i++)
-                if (recipes[i * 2] != 0)
-                    AvailableDrawerMask |= 1 << i;
+            drawerRecipeKeys = keys;
+            AvailableDrawerMask = available;
+            nextPortraitSearch = 0;
         }
         CompletedDrawerMask |= completed & AvailableDrawerMask;
         ReadyDrawerMask = ready & AvailableDrawerMask & ~CompletedDrawerMask;
@@ -321,14 +337,34 @@ internal sealed partial class LiftRoom
             if ((ProcessedDrawerMask & (1 << i)) != 0 && drawers[i].Frame.gameObject.activeSelf)
                 drawers[i].Frame.gameObject.SetActive(false);
 
-        for (var i = 0; i < recipes.Length; i++)
-        {
-            var portrait = drawerSlots[i / 2].Controls.Portraits[i % 2];
-            if (recipes[i] != 0 && portrait.ItemId != recipes[i] && PhotonView.Find(recipes[i]) is { } view && view &&
-                view.gameObject.scene == gameObject.scene && view.TryGetComponent<ValuableObject>(out var valuable))
-                PopulateDrawerPortrait(portrait, recipes[i], valuable);
-        }
+        RefreshDrawerPortraits();
         RefreshDrawerControls(seated);
+    }
+
+    private void RefreshDrawerPortraits()
+    {
+        if (Time.unscaledTime < nextPortraitSearch)
+            return;
+        nextPortraitSearch = Time.unscaledTime + 0.8f;
+        ValuableObject[]? candidates = null;
+        for (var i = 0; i < drawerRecipeKeys.Length; i++)
+        {
+            var key = drawerRecipeKeys[i];
+            var portrait = drawerSlots[i / 2].Controls.Portraits[i % 2];
+            if (key.Length == 0 || RecipeNames.Equals(portrait.PrefabName, key))
+                continue;
+            portrait.Caption.text = DrawerCaption(key);
+            var source = PhotonView.Find(drawerRecipes[i]);
+            if (source && source.gameObject.scene == gameObject.scene && source.TryGetComponent<ValuableObject>(out var original) &&
+                RecipeNames.Equals(DrawerPrefabName(original.name), key) && PopulateDrawerPortrait(portrait, key, original))
+                continue;
+
+            candidates ??= FindObjectsByType<ValuableObject>(FindObjectsSortMode.None);
+            var substitute = candidates.FirstOrDefault(item => item && item.gameObject.scene == gameObject.scene &&
+                RecipeNames.Equals(DrawerPrefabName(item.name), key));
+            if (substitute)
+                PopulateDrawerPortrait(portrait, key, substitute!);
+        }
     }
 
     private DrawerControls BuildDrawerControls(Vector3 socket, Material steel, Material backing, Material trim, Material amber,
@@ -385,18 +421,28 @@ internal sealed partial class LiftRoom
         }
     }
 
-    private static string DrawerCaption(string name)
+    private static string DrawerPrefabName(string objectName)
     {
-        var caption = name.Replace("(Clone)", "").Trim();
+        const string clone = "(Clone)";
+        var name = objectName.Trim();
+        while (name.EndsWith(clone, StringComparison.OrdinalIgnoreCase))
+            name = name.Substring(0, name.Length - clone.Length).TrimEnd();
+        return name;
+    }
+
+    private static bool ValidRecipeKey(string? key) => key is { Length: > 0 and <= MaximumRecipeKeyLength } &&
+        !key.Any(char.IsControl) && key == DrawerPrefabName(key);
+
+    private static string DrawerCaption(string caption)
+    {
         if (caption.StartsWith("Valuable ", StringComparison.OrdinalIgnoreCase))
             caption = caption.Substring("Valuable ".Length).TrimStart(' ', '-', '_');
         return caption.Length <= 36 ? caption : caption.Substring(0, 35) + "…";
     }
 
-    private static void PopulateDrawerPortrait(DrawerPortrait portrait, int id, ValuableObject source)
+    private static bool PopulateDrawerPortrait(DrawerPortrait portrait, string key, ValuableObject source)
     {
-        portrait.ItemId = id;
-        portrait.Caption.text = DrawerCaption(source.name);
+        portrait.Caption.text = DrawerCaption(key);
         if (portrait.Model)
             Object.Destroy(portrait.Model!.gameObject);
         var model = Node(portrait.Anchor, "Native valuable thumbnail", Vector3.zero);
@@ -447,14 +493,20 @@ internal sealed partial class LiftRoom
             }
         }
         if (points == 0)
-            return;
+        {
+            Object.Destroy(model.gameObject);
+            portrait.Model = null;
+            return false;
+        }
         var scale = Mathf.Min(0.44f / Mathf.Max(0.001f, bounds.size.x), 0.25f / Mathf.Max(0.001f, bounds.size.y),
             0.20f / Mathf.Max(0.001f, bounds.size.z));
         model.localScale = Vector3.one * scale;
         model.localPosition = -bounds.center * scale;
+        portrait.PrefabName = key;
+        return true;
     }
 
-    private readonly record struct DrawerChoice(ValuableItem Item, string Caption, Vector3 Size);
+    private readonly record struct DrawerChoice(ValuableItem Item, string PrefabName, Vector3 Size);
     private sealed record DrawerControls(BoxCollider Button, Renderer Renderer, TextMeshPro Label, Material Amber, Material Green,
         Material Off, DrawerPortrait[] Portraits);
     private sealed class DrawerPortrait(Transform anchor, TextMeshPro caption)
@@ -462,6 +514,6 @@ internal sealed partial class LiftRoom
         internal Transform Anchor { get; } = anchor;
         internal TextMeshPro Caption { get; } = caption;
         internal Transform? Model { get; set; }
-        internal int ItemId { get; set; }
+        internal string? PrefabName { get; set; }
     }
 }

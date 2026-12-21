@@ -14,6 +14,9 @@ internal sealed partial class LiftRoom
     private const float RampCenterZ = -3.95f;
     private const float RampInnerRadius = 0.94f;
     private const float RampOuterRadius = 2.28f;
+    private const float DegreesPerMetre = 1_080f / Travel;
+    private const float EmptyCradleMass = 5f;
+    private const float CrankLeverage = 0.11f;
     private PhysGrabObject? crank;
     private float lastCrankAngle;
 
@@ -81,8 +84,8 @@ internal sealed partial class LiftRoom
 
         void Guard(Vector3 from, Vector3 to, int spans)
         {
-            Rail(transform, "Walkway guardrail", from, to, 0.91f, railing);
-            Rail(transform, "Walkway midrail", from, to, 0.45f, railing);
+            Rail(transform, "Walkway guardrail", from, to, 0.91f, railing, overlap: 0f);
+            Rail(transform, "Walkway midrail", from, to, 0.45f, railing, overlap: 0f);
             for (var i = 0; i <= spans; i++)
                 Box(transform, "Walkway rail post", Vector3.Lerp(from, to, (float)i / spans) + Vector3.up * 0.47f,
                     new(0.08f, 0.94f, 0.08f), railing);
@@ -138,11 +141,11 @@ internal sealed partial class LiftRoom
         }
     }
 
-    private static void Rail(Transform parent, string name, Vector3 from, Vector3 to, float height, Material material)
+    private static void Rail(Transform parent, string name, Vector3 from, Vector3 to, float height, Material material, float overlap = 0.035f)
     {
         var span = to - from;
         var rail = Box(parent, name, (from + to) * 0.5f + Vector3.up * height,
-            new(0.085f, 0.09f, span.magnitude + 0.035f), material);
+            new(0.085f, 0.09f, span.magnitude + overlap), material);
         rail.localRotation = Quaternion.LookRotation(span, Vector3.up);
     }
 
@@ -156,7 +159,8 @@ internal sealed partial class LiftRoom
         var body = wheel.gameObject.AddComponent<Rigidbody>();
         body.mass = 1.8f;
         body.useGravity = false;
-        body.maxAngularVelocity = 14f;
+        body.angularDamping = 1.45f;
+        body.maxAngularVelocity = 7f;
         var hinge = wheel.gameObject.AddComponent<HingeJoint>();
         hinge.axis = Vector3.forward;
         hinge.autoConfigureConnectedAnchor = false;
@@ -164,13 +168,17 @@ internal sealed partial class LiftRoom
 
         const float radius = 0.66f;
         const int sides = 16;
+        MeshPart(wheel, "Crank wheel rim", Vector3.zero, RingMesh("Continuous crank rim", radius, radius, 0.067f), paint);
+        Cylinder(wheel, "Crank hub", Vector3.zero, new(0.27f, 0.19f, 0.27f), steel).localRotation =
+            Quaternion.Euler(90f, 0f, 0f);
         for (var i = 0; i < sides; i++)
         {
             var angle = (i + 0.5f) * (360f / sides);
             var rotation = Quaternion.Euler(0f, 0f, angle);
-            var rim = GrabbablePiece(wheel, "Crank rim", rotation * Vector3.up * radius,
+            var rim = GrabbablePiece(wheel, "Crank rim grip", rotation * Vector3.up * radius,
                 new(0.28f, 0.105f, 0.105f), paint);
             rim.localRotation = rotation;
+            rim.GetComponent<Renderer>().enabled = false;
             if (i % 4 == 0)
             {
                 var spoke = GrabbablePiece(wheel, "Crank spoke", rotation * Vector3.up * (radius * 0.5f),
@@ -183,32 +191,33 @@ internal sealed partial class LiftRoom
         wheel.gameObject.SetActive(true);
     }
 
-    internal CrankInput ReadCrank(float supportedMass, bool shared)
+    internal CrankInput AdvanceCrank(float height, float supportedMass, bool shared)
     {
-        if (!crank || !crank.rb)
-            return default;
+        if (!crank || !crank.rb || crank.rb.isKinematic)
+            return new CrankInput(height, 0);
         var body = crank.rb;
-        // The stock grab beam applies the torque, including the player's strength upgrades.
-        body.angularDamping = 1.45f + Mathf.Min(18f, supportedMass * 0.14f);
+        var held = crank.grabbed || crank.grabbedLocal || crank.playerGrabbing.Exists(holder => holder);
         var angle = (Quaternion.Inverse(machinery.rotation) * body.rotation).eulerAngles.z;
         var clockwise = Mathf.Clamp(-Mathf.DeltaAngle(lastCrankAngle, angle), -40f, 40f);
-        lastCrankAngle = angle;
-        if (!crank.grabbed && !crank.grabbedLocal && !crank.playerGrabbing.Exists(holder => holder))
+        var driven = height + (held ? clockwise : Mathf.Min(clockwise, 0f)) / DegreesPerMetre;
+        var next = Mathf.Clamp(driven, 0f, Travel);
+
+        var axle = machinery.forward;
+        var angularSpeed = Vector3.Dot(body.angularVelocity, axle);
+        if ((!held && clockwise > 0f) || !Mathf.Approximately(next, driven))
         {
-            body.angularVelocity = Vector3.zero;
-            return default;
+            angle = -next * DegreesPerMetre;
+            body.rotation = machinery.rotation * Quaternion.AngleAxis(angle, Vector3.forward);
         }
-        return new CrankInput(true, clockwise, shared ? RivalsBridge.Actor(crank) : 0);
+        lastCrankAngle = angle;
+        if ((angularSpeed < 0f && (!held || next >= Travel)) || (angularSpeed > 0f && next <= 0f))
+            body.angularVelocity -= axle * angularSpeed;
+
+        // Gravity back-drives the shaft. Native grab strength supplies the opposing torque.
+        if (held || next > 0f)
+            body.AddTorque(axle * (Physics.gravity.magnitude * CrankLeverage * (EmptyCradleMass + supportedMass)), ForceMode.Force);
+        return new CrankInput(next, shared && held && next > height ? RivalsBridge.Actor(crank) : 0);
     }
 
-    internal void LockCrank()
-    {
-        if (!crank || !crank.rb)
-            return;
-        crank.OverrideGrabDisable(0.4f);
-        crank.rb.angularVelocity = Vector3.zero;
-        crank.rb.constraints = RigidbodyConstraints.FreezeAll;
-    }
-
-    internal readonly record struct CrankInput(bool Held, float ClockwiseDegrees, int Actor);
+    internal readonly record struct CrankInput(float Height, int Actor);
 }

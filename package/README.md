@@ -1,6 +1,6 @@
 # More Extract Types
 
-More Extract Types adds configurable extraction challenges to R.E.P.O. v0.5.4. Solo missions can get an optional extraction room in McJannek Station, the Museum of Human Art, or Swiftbroom Academy. It uses a compatible native doorway and skips the room when no clear slot fits.
+More Extract Types adds eight configurable extraction challenges to R.E.P.O. v0.5.4. Bonus rooms can appear in **Headman Manor**, **McJannek Station**, **Museum of Human Art**, and **Swiftbroom Academy** with the default settings. A bonus room needs a clear slot with a compatible native doorway.
 
 Optional rooms use the map's wall, floor and ceiling materials, with regional architecture and lighting. The room-side doorway uses the adjacent module's materials on the jambs and threshold where available.
 
@@ -11,16 +11,16 @@ Optional rooms use the map's wall, floor and ceiling materials, with regional ar
 | Quantity | Requires a minimum number of distinct valuables. |
 | Value Precision | The combined current value must be within the displayed range. |
 | Weight Precision | The combined base mass must be within the displayed range. |
-| Gilded | Reach the dollar target with valuables that meet the condition requirement. Remove any rejected cargo before activation. |
-| Conveyor Chutes | Opening the door, or entering a doorless room, assigns pairs from the small valuables still on the map. Match the two items pictured beneath a slot, dock the loaded drawer, and press that slot's **Send** button. Each drawer processes and pays separately. |
-| Balanced | Meet the dollar requirement, then grab the wheel and turn it clockwise to raise the tilting platform into the open shaft. Heavier loads resist turning and grab strength helps. Use the spiral ramp to recover from the pit. Valuables take normal impact damage when they fall. |
+| Gilded | Reach the dollar target with valuables in good condition and remove any rejected cargo. The bonus extractor opens a ceiling intake and pulls cargo off its stationary deck. Stay clear. It can pull in a tumbling semibot from the surrounding floor and kill anyone who reaches the intake. |
+| Conveyor Chutes | The first door opening or entry into a doorless room assigns pairs of small valuable types found on the map. Put one of each pictured item into a drawer. Any matching copy counts. Dock the drawer and grab its green **Send** button. Each drawer pays separately. Grab a docked drawer to pull it out before sending. |
+| Balanced | Grab the wheel and crank clockwise to raise the tilting platform, even when empty. Weight pulls it back down if you let go or your grip cannot overcome the load. Cargo pays when it reaches the top and meets the dollar target. The pit has a spiral recovery ramp, and falling valuables take normal impact damage. |
 | Expiring | Load valuables before the countdown ends. In solo, use the open center carriage. All three carriages depart automatically, even if empty. A semibot aboard dies and its recoverable head is ejected onto the loading apron. |
 
-For bonus points with a green control, aim at it and use your bound **Interact** input. Weighted launches after its load settles, and Expiring leaves at its deadline by default. Bonus payouts use the cargo's current dollar value, the extraction's reward multiplier, and stock whole-thousand credit. Bonus settlement leaves the mandatory point count and quota intact.
+Aim at a green button and use your normal **Grab** input to activate it with the beam. **Interact** also works on custom buttons. Weighted launches after its load settles, Balanced uses the crank, and Expiring leaves at its deadline by default. Bonus payouts use the cargo's current dollar value, the extraction's reward multiplier, and stock whole-thousand credit. Bonus rooms pay into the run balance independently of the mandatory quota.
 
 Numeric requirements vary per extractor and progress with the map quota and run level. Precision can anchor to feasible shipments from the generated loot. Type and difficulty affect payout. Conveyor Chutes starts at a 5× reward before difficulty and config adjustments. Weighted and Standard Quota start at 1×.
 
-Custom loading surfaces use the stock extraction protection for dropped valuables. On the tram it applies inside active carriages, and on the conveyor it applies inside the drawers.
+Custom loading surfaces use stock extraction impact protection. On Expiring it applies inside active carriages, and on Conveyor Chutes it applies inside the drawers. Frog valuables stay quiet while resting on these loading surfaces or being carried away for payout.
 
 In **StandardOnly** and **All** mode, solo mandatory points can use the Quantity, Precision and Gilded rules on their native machinery when a feasible load exists. Activate the stock button and meet both the variant requirement and the point's monetary share. Layout restrictions, event levels and runs with insufficient eligible loot fall back to the stock quota.
 
@@ -43,7 +43,7 @@ The game generates its settings in `BepInEx/config/com.manaengine.weightedextrac
 - `CustomExtractionChance` controls whether each eligible point enters the draw. `AllowStandardQuota` includes the original quota type in draws for mandatory points. Set `PreserveMinimumStandardExtractions`, `MaximumCustomExtractions`, and `AllowDuplicateTypes` to constrain assignments.
 - Each custom type has its own section and supports `Enabled`, `SpawnWeight`, per-category permissions, a one-based level range, an instance cap and multipliers. Zero spawn weight removes the type from the draw. `-1` means unlimited for maximum level and instance caps. An empty pool skips the optional room or keeps the ordinary mandatory point.
 - `[Requirements]` sets `TargetVarianceFraction`, `MassGrowthPerLevel`, `BonusQuotaShare` and `DifficultyPayoutBonus`. Each type's `PayoutMultiplier` scales its built-in reward. The default `1` uses the built-in reward and difficulty, while `0` disables direct payout for that type.
-- `[Placement] ChancePercent` remains the chance of looking for a bonus room. Leave `GlobalDefault = None` for map-specific rooms or choose `Station`, `Museum`, or `Academy` for eligible unassigned maps.
+- `[Placement] ChancePercent` controls the chance of looking for a bonus room. For eligible maps outside the four native themes, `GlobalDefault` can use `Station`, `Museum`, `Academy`, or `Manor`. Its default is `None`.
 - `[Expiring]` sets departure bounds in seconds, scaling, warning lead, optional solo early activation and the remote countdown. The countdown begins when level generation finishes. The tram carries loose valuables fully inside the carriage.
 
 | Section | Type-specific settings |
@@ -71,8 +71,8 @@ Press **F6** at the menu or during a mission to arm the next solo mission. Press
 
 Rivals can draw optional types supported by every player in the session. The first crew to activate a shared extract owns its payout. For Weighted that is the crew whose delivery reaches its mass target. For Balanced it is the crew that starts the lift by cranking. The crew that sends the first Conveyor Chutes drawer owns the remaining slots and their payouts.
 
-Conveyor Chutes and scaled shared payouts require Rivals 0.1.43 or later on every client. Existing bridge builds use stock shared credit on the optional types they support. Solo uses the type and difficulty multipliers directly. [Rivals on Thunderstore](https://thunderstore.io/c/repo/p/Mana_Engine/Rivals/)
+Use More Extract Types 1.2.0 on every client for Headman Manor bonus rooms and the full custom roster. Conveyor Chutes and scaled shared payouts also require Rivals 0.1.43 or later on every client. [Rivals on Thunderstore](https://thunderstore.io/c/repo/p/Mana_Engine/Rivals/)
 
-Expiring assigns one carriage to each participating crew, marked **Allied extraction** or **Rival extraction**. The three carriages depart at the same deadline and each crew is paid for the cargo in its own carriage. Older compatible builds can join with Weighted and, when every player has carriage support, Expiring. Mandatory-point replacements are available in solo. Ordinary co-op uses the stock extractors.
+Expiring assigns one carriage to each participating crew, marked **Allied extraction** or **Rival extraction**. The three carriages depart at the same deadline and each crew is paid for the cargo in its own carriage. On the other three native maps, mixed More Extract Types versions can still draw Weighted and Expiring when everyone supports them. Mandatory-point replacements are available in solo. Ordinary co-op uses the stock extractors.
 
 This package targets one inspected game assembly. On other game builds the plugin logs that it is disabled. To troubleshoot a missing room, check replacement mode, map assignment, the placement chance and `BepInEx/LogOutput.log`. Enable `EnableDebugLogging` to see bonus assignment details.

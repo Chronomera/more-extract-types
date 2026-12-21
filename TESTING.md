@@ -2,6 +2,15 @@
 
 The build targets the pinned Windows Mono assembly for R.E.P.O. v0.5.4. Isolated game runs use BepInExPack 5.4.2305 and redirect stock save paths to test-only locations. Unity fixtures move actual stock valuables, observe the native extraction state and reconcile currency, total haul and completion. The local run folders contain the fixture results and Unity logs under `.local/more-extract-types-standard-test`.
 
+## Launch controls and machinery (1.2.0)
+
+- The solo Unity fixture fired the stock grab beam at all six manual bonus types. It checked readiness gating and sent two drawers with independently spawned copies. The second pair's original examples were destroyed before sending. Only the loaded copies were consumed, and both shipments credited the run without advancing the stock quota.
+- The physics fixture checked that Balanced raises empty, unwinds on release or overload, and raises a heavier load with stronger opposing torque. The fixture supplies torque directly to the stock grabbable wheel's rigidbody.
+- Real Manor frog prefabs stayed quiet on all eight custom loading surfaces and while committed to shipment. Normal frog behavior resumed outside the loading area. The geometry fixture checked all eight rooms under the four map finishes for overlapping coplanar faces around the ceiling openings.
+- The Gilded fixture verified a stationary deck, visible airflow, a stronger pull nearer the inlet, and one cargo payout. A standing player outside the deck stayed clear. A player tumbling from the same position was carried into the shaft and died through the native death path.
+- A generated Headman Manor mission spawned Weighted with `GlobalDefault=None`. The native hinge and room finishes resolved, all three tested threshold lanes had floor support, and the doorway joined the stock navigation mesh with no measurable floor step.
+- The Unity audio fixture checked all 36 cues, spatial sound sources, crank direction, suction intensity, and the source moving with Expiring. Offline checks also sampled nine loop seams. Live two-client Rivals coverage is pending.
+
 ## Balanced recovery and crank (1.1.0)
 
 The isolated Unity fixture checks the platform and full-height cargo envelope at 32 heights and 24 directions of maximum tilt. It checks 71 points along the spiral ramp for continuous support and player clearance and verifies both landings. The pit contains no scripted damage trigger. Injected crank turns verify upward travel, increased resistance under load, braking on release, and no lift motion when turning backward.

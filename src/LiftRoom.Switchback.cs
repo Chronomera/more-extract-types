@@ -40,23 +40,29 @@ internal sealed partial class LiftRoom
             dynamicFriction = 0.08f,
             frictionCombine = PhysicsMaterialCombine.Minimum
         };
-        var prior = new Vector3(-5.25f, 1.45f, -0.30f);
-        foreach (var next in SwitchbackPath)
+        Vector3[] path = [new(-5.25f, 1.45f, -0.30f), .. SwitchbackPath];
+        BuildBeltSkin(path, 0.455f, -0.12f, -0.30f, steel, "Continuous belt chassis");
+        BuildBeltSkin(path, 0.415f, 0f, -0.13f, enamel, "Continuous conveyor surface");
+        for (var index = 1; index < path.Length; index++)
         {
+            var prior = path[index - 1];
+            var next = path[index];
             var segment = Node(machinery, "Switchback belt section", (prior + next) * 0.5f - Vector3.up * 0.12f);
             var span = next - prior;
             segment.localRotation = Quaternion.LookRotation(span, Vector3.up);
-            Box(segment, "Belt chassis", new(0, -0.09f, 0), new(0.91f, 0.18f, span.magnitude + 0.10f), steel);
-            Box(segment, "Conveyor surface", new(0, 0.06f, 0), new(0.83f, 0.12f, span.magnitude + 0.10f), enamel, false);
+            Box(segment, "Belt chassis", new(0, -0.09f, 0), new(0.91f, 0.18f, span.magnitude + 0.10f), steel)
+                .GetComponent<Renderer>().enabled = false;
             var slats = Mathf.Max(1, Mathf.FloorToInt(span.magnitude / 0.18f));
             for (var i = 0; i < slats; i++)
             {
                 var z = ((i + 0.5f) / slats - 0.5f) * span.magnitude;
+                if ((index > 1 && z < 0.30f - span.magnitude * 0.5f) ||
+                    (index < path.Length - 1 && z > span.magnitude * 0.5f - 0.30f))
+                    continue;
                 Box(segment, "Belt slat seam", new(0, 0.121f, z), new(0.81f, 0.01f, 0.019f), dark, false);
             }
             for (var i = 0; i < span.magnitude / 3f; i++)
                 Box(segment, "Conveyor support", new(0, -0.66f, i * 3f - span.magnitude * 0.5f + 0.22f), new(0.25f, 1.32f, 0.25f), steel);
-            prior = next;
         }
 
         Box(machinery, "Outfeed shroud", new(6.73f, 2.12f, 3.66f), new(1.07f, 0.20f, 1.8f), steel);
@@ -78,6 +84,7 @@ internal sealed partial class LiftRoom
             }
             var indicator = Box(machinery, "Drawer seat indicator", seat + new Vector3(0, -0.15f, -0.50f), new(0.19f, 0.07f, 0.045f), lens, false);
             var controls = BuildDrawerControls(seat, steel, dark, grip, lens, green);
+            ExtractionButton.Add(controls.Button, i);
             drawerSlots.Add(new DrawerSlot(seat, indicator.GetComponent<Renderer>(), lens, green, controls));
             Box(machinery, "Loading-side drawer stand", shelves[i] - new Vector3(0, shelves[i].y * 0.5f, 0),
                 new(1.52f, shelves[i].y, 1.05f), steel);
@@ -85,11 +92,11 @@ internal sealed partial class LiftRoom
             drawer.gameObject.SetActive(false);
             var body = drawer.gameObject.AddComponent<Rigidbody>();
             body.mass = 0.8f;
-            GrabbablePiece(drawer, "Drawer floor", new(0, 0.042f, 0), new(DrawerWidth, 0.084f, DrawerDepth), steel);
+            GrabbablePiece(drawer, "Drawer floor", new(0, 0.044f, 0), new(DrawerWidth - 0.16f, 0.080f, DrawerDepth - 0.06f), steel);
             GrabbablePiece(drawer, "Drawer face", new(0, 0.20f, -DrawerDepth * 0.5f), new(DrawerWidth, 0.40f, 0.07f), grip);
             GrabbablePiece(drawer, "Drawer back", new(0, 0.20f, DrawerDepth * 0.5f), new(DrawerWidth, 0.40f, 0.07f), steel);
             foreach (var side in new[] { -1, 1 })
-                GrabbablePiece(drawer, "Drawer runner", new(side * (DrawerWidth / 2f - 0.045f), 0.20f, 0), new(0.09f, 0.40f, DrawerDepth), steel);
+                GrabbablePiece(drawer, "Drawer runner", new(side * (DrawerWidth / 2f - 0.045f), 0.19f, 0), new(0.09f, 0.38f, DrawerDepth - 0.06f), steel);
             GrabbablePiece(drawer, "Drawer pull", new(0, 0.23f, -0.46f), new(0.43f, 0.095f, 0.13f), paint);
             SafeLoadArea(drawer, new Vector3(DrawerWidth - 0.08f, 0.77f, DrawerDepth - 0.06f), 0.08f);
             var physical = AddGrabbable(drawer, shared);
@@ -99,6 +106,53 @@ internal sealed partial class LiftRoom
         Lamp(new(-1.6f, 3.9f, 0.8f), new Color(0.66f, 0.81f, 1f), 10f, machinery).intensity = 1.75f;
         foreach (var side in new[] { -1, 1 })
             Lamp(new(side * 4.25f, 2.85f, -4.47f), new Color(0.90f, 0.83f, 0.68f), 5.2f, machinery).intensity = 1.1f;
+    }
+
+    private void BuildBeltSkin(Vector3[] path, float halfWidth, float top, float bottom, Material material, string name)
+    {
+        var corners = new Vector3[path.Length * 4];
+        for (var i = 0; i < path.Length; i++)
+        {
+            var previous = path[Math.Max(0, i - 1)];
+            var next = path[Math.Min(path.Length - 1, i + 1)];
+            var from = i == 0 ? (next - path[i]).normalized : (path[i] - previous).normalized;
+            var to = i == path.Length - 1 ? from : (next - path[i]).normalized;
+            var right = Vector3.Cross(Vector3.up, from);
+            var mitre = (right + Vector3.Cross(Vector3.up, to)).normalized;
+            var offset = mitre * (halfWidth / Mathf.Max(0.55f, Vector3.Dot(mitre, right)));
+            corners[i * 4] = path[i] + Vector3.up * top - offset;
+            corners[i * 4 + 1] = path[i] + Vector3.up * top + offset;
+            corners[i * 4 + 2] = path[i] + Vector3.up * bottom - offset;
+            corners[i * 4 + 3] = path[i] + Vector3.up * bottom + offset;
+        }
+        var vertices = new List<Vector3>();
+        var triangles = new List<int>();
+        for (var i = 0; i < path.Length - 1; i++)
+        {
+            var a = i * 4;
+            var b = (i + 1) * 4;
+            Face(a, b, b + 1, a + 1);
+            Face(a + 2, a + 3, b + 3, b + 2);
+            Face(a, a + 2, b + 2, b);
+            Face(a + 1, b + 1, b + 3, a + 3);
+        }
+        var last = corners.Length - 4;
+        Face(0, 1, 3, 2);
+        Face(last, last + 2, last + 3, last + 1);
+        var mesh = new Mesh { name = name };
+        mesh.SetVertices(vertices);
+        mesh.SetTriangles(triangles, 0);
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        machineryMeshes.Add(mesh);
+        MeshPart(machinery, name, Vector3.zero, mesh, material);
+
+        void Face(int a, int b, int c, int d)
+        {
+            var start = vertices.Count;
+            vertices.AddRange([corners[a], corners[b], corners[c], corners[d]]);
+            triangles.AddRange([start, start + 1, start + 2, start, start + 2, start + 3]);
+        }
     }
 
     internal void UpdateDrawers()
@@ -317,6 +371,8 @@ internal sealed partial class LiftRoom
 
     internal Vector3 CargoPosition(Vector3 origin, float progress)
     {
+        if (iris.Count != 0)
+            return GildedCargoPosition(origin, progress);
         if (drawers.Count == 0)
             return origin + CargoOffset(progress);
         var local = machinery.InverseTransformPoint(origin);

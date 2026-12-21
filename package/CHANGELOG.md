@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.0
+
+- Added native bonus rooms and matching doorway finishes for Headman Manor.
+- Extraction buttons respond to the grab beam. Conveyor Chutes accepts any copy of each pictured valuable type and keeps the recipe if its original example is lost.
+- Balanced can rise empty. Gravity unwinds the crank when released or when the load overpowers the player's grip.
+- Gilded pulls cargo up through a ceiling intake while its deck stays still. The suction can catch tumbling semibots outside the platform and is lethal at the intake.
+- Frogs stay inactive on custom loading surfaces and during shipment. Separated overlapping geometry around ceilings, the tram, and other machinery.
+- Added spatial sound for each extraction mechanism, including Balanced's unwind and Gilded's suction.
+
 ## 1.1.0
 
 - Balanced now rises into an open shaft under wheel power. Load weight increases crank resistance. The pit has a spiral recovery ramp, and loose valuables take normal impact damage.

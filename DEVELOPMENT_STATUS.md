@@ -17,11 +17,11 @@ Value Precision uses the original Sight Glass concept with its liquid column, tw
 
 ### Conveyor Chutes
 
-Conveyor Chutes replaces Compact. In the Switchback layout, four drawer slots face the loading aisle along the front of the conveyor. Small removable drawers are scattered around the room. Each has space for a couple of very small valuables. Players fill the drawers, carry them to the conveyor, and release them into open slots. Extraction becomes available only when every drawer is docked. Once activated, the exposed S-shaped belt visibly carries the valuables around two turns and out through an opening in the side wall.
+Four drawer slots face the loading aisle, with two pictured small valuable types per slot. Recipes are assigned when the room first opens or is entered. Players can dock and remove drawers with the grab beam. Each qualifying pair ships independently when its Send button is grabbed. The belt carries it out of the room.
 
 ### Balanced extraction
 
-The Suspended Cradle hangs over a 10.8 m wide pit and lowers into it when extraction begins. Its platform rests 32 cm below the loading walkway, across a 64 cm gap, and tilts as cargo or semibots shift. The monetary target still gates extraction. Imbalance neither blocks extraction nor produces a warning.
+The platform hangs 32 cm below the loading walkway across a 64 cm gap. The crank raises the platform at any load and the weight back-drives the wheel if the player releases it or cannot hold it. Cargo and semibots affect tilt. The platform unloads when it reaches the shaft with a qualifying shipment. A separate spiral ramp returns players to the walkway.
 
 ### Expiring layout and Rivals compatibility
 
@@ -30,6 +30,8 @@ Standalone Expiring uses an enclosed three-carriage train with inaccessible rail
 In a shared Rivals mission, use one train with three enclosed carriages alongside a longer platform. The host assigns one active carriage per crew at mission start. Each crew sees **Allied extraction** over its own loading door and **Rival extraction** over doors assigned to other crews. Unassigned carriages stay closed and inactive. The train has one shared deadline. At departure, each active carriage settles its eligible cargo independently to its assigned crew. The longer platform provides a loading apron and a room-side head recovery area for each carriage. Both rail passages remain inaccessible.
 
 ## Release status
+
+Version 1.2.0 adds native Headman Manor rooms, beam-activated buttons, drawer matching by type, a gravity-driven crank, ceiling suction for Gilded, and distinct machine sounds.
 
 Version 1.0.0 lowers the Suspended Cradle's death trigger to within 85 cm of the pit floor. The descent keeps committed cargo on the cradle until unloading.
 
@@ -71,4 +73,4 @@ The host controls Weighted and, with the updated bridge on every client, Expirin
 
 The provisional bonus dollar target starts at $3,000 and rises by $500 per level to $8,000 before per-type tuning. Quantity starts at three valuables and grows toward eight. Precision ranges use loaded level valuables when a bounded search finds an anchor. Mandatory replacements reserve disjoint example loads and fall back to stock when the constraint becomes infeasible.
 
-The current distributable is `MoreExtractTypes-1.0.0.zip`, built by `Build.ps1`. The shared tram also requires a Rivals build with the tram bridge on every client.
+The current distributable is `MoreExtractTypes-1.2.0.zip`, built by `Build.ps1`. See the player README for Rivals version requirements.
