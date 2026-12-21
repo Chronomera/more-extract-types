@@ -18,10 +18,13 @@ internal sealed partial class LiftRoom
     private const float GuardRailWidth = 0.085f;
     private const float CrankDegreesPerProgress = 1_080f * (BalancedRise / Travel) / Travel;
     private static readonly Vector3 CrankAxle = new(3.56f, 1.28f, -3.12f);
+    private readonly Dictionary<PhysGrabber, CrankGrip> crankGrips = new();
+    private readonly List<PhysGrabber> releasedCrankGrips = new();
     private PhysGrabObject? crank;
-    private PhysGrabber? crankHolder;
     private BalancedCrankDrive crankDrive;
     private Transform? crankDriveWheel;
+    private int crankTick;
+    private int crankActor;
 
     private void BuildBalancedFloor(Material floor, Material paint)
     {
@@ -35,7 +38,6 @@ internal sealed partial class LiftRoom
         var pitFront = DeckZ - LoadSize.z * 0.5f - CradleLoadingGap;
         var lining = Material(new Color32(48, 53, 60, 255));
         var railing = Material(new Color32(113, 117, 121, 255));
-        var beacon = Material(new Color32(169, 154, 78, 255), true);
 
         NavigationFloor(ShellBox("Pit foundation", new(0f, BalancedPitFloorY - 0.14f, 0f),
             new(RoomWidth, 0.28f, RoomWidth), floor));
@@ -75,10 +77,6 @@ internal sealed partial class LiftRoom
             new(PitHalfWidth * 2f, 0.018f, 0.18f), paint, false);
         Lamp(new(-3.78f, -2.8f, -1.65f), new Color(0.80f, 0.96f, 0.64f), 6.5f).intensity = 2.1f;
         Lamp(new(-4.72f, 2.25f, -4.28f), Surfaces.Light, 6f).intensity = 1.55f;
-        var exit = Text(transform, "Recovery ramp direction", new(-4.05f, -2.25f, pitFront - 0.05f), new(2.1f, 0.32f), 2.1f);
-        exit.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
-        exit.text = "RAMP UP";
-        exit.color = beacon.color;
         BuildSpiralRamp(paint, railing);
 
         void Floor(string name, float left, float right, float near, float far) =>
@@ -248,35 +246,53 @@ internal sealed partial class LiftRoom
         if (!body.isKinematic)
             body.isKinematic = true;
 
-        var local = PhysGrabber.instance;
-        var holdingLocally = local && local.grabbed && local.grabbedObjectTransform == crank.transform;
-        var holder = crankHolder;
-        if (!holder || (holder == local ? !holdingLocally : !crank.playerGrabbing.Contains(holder!)))
-            holder = holdingLocally ? local : crank.playerGrabbing.FirstOrDefault(grabber => grabber && grabber != local);
-        if (holder != crankHolder)
-        {
-            crankHolder = holder;
-            crankDrive = default;
-        }
-        BeamPosition? beam = null;
-        var strength = 0f;
-        if (holder)
-        {
-            var relative = machinery.InverseTransformPoint(holder!.physGrabPointPullerPosition) - CrankAxle;
-            beam = new(relative.x, relative.y);
-            strength = holder.grabStrength;
-        }
+        crankTick++;
+        var delta = Time.fixedDeltaTime;
+        var power = new BalancedCrankPower(crankActor);
+        ReadCrankGrip(PhysGrabber.instance, shared, delta, ref power);
+        foreach (var holder in crank.playerGrabbing)
+            ReadCrankGrip(holder, shared, delta, ref power);
+        releasedCrankGrips.Clear();
+        foreach (var (holder, grip) in crankGrips)
+            if (grip.Tick != crankTick)
+                releasedCrankGrips.Add(holder);
+        foreach (var holder in releasedCrankGrips)
+            crankGrips.Remove(holder);
+        crankActor = power.Actor;
 
-        var turn = crankDrive.Step(beam, strength, supportedMass, Time.fixedDeltaTime);
-        var next = Mathf.Clamp(height + turn / CrankDegreesPerProgress, 0f, Travel);
+        var next = crankDrive.Advance(height, Travel, CrankDegreesPerProgress, supportedMass, power.Strength, delta);
         var axle = machinery.TransformPoint(CrankAxle);
         var rotation = machinery.rotation * Quaternion.AngleAxis(-next * CrankDegreesPerProgress, Vector3.forward);
         // Apply the rigidbody and rendered pose together so the stock beam stays on the moving wheel.
         body.position = axle;
         body.rotation = rotation;
         body.transform.SetPositionAndRotation(axle, rotation);
-        var actor = shared && next > height && holder && holder!.photonView ? holder.photonView.OwnerActorNr : 0;
-        return new CrankInput(next, actor);
+        return new CrankInput(next, next > height ? crankActor : 0);
+    }
+
+    private void ReadCrankGrip(PhysGrabber? holder, bool shared, float delta, ref BalancedCrankPower power)
+    {
+        if (!holder || !holder.grabbed || holder.grabbedObjectTransform != crank!.transform)
+            return;
+        var revision = GrabRevision(holder);
+        if (!crankGrips.TryGetValue(holder, out var grip) || grip.Revision != revision)
+            grip = new CrankGrip { Revision = revision };
+        if (grip.Tick == crankTick)
+            return;
+
+        var relative = machinery.InverseTransformPoint(holder.physGrabPointPullerPosition) - CrankAxle;
+        var clockwise = grip.Sweep.Sample(new BeamPosition(relative.x, relative.y), delta);
+        grip.Tick = crankTick;
+        crankGrips[holder] = grip;
+        if (clockwise)
+            power.Add(holder.grabStrength, shared && holder.photonView ? holder.photonView.OwnerActorNr : 0);
+    }
+
+    private struct CrankGrip
+    {
+        internal BalancedCrankSweep Sweep;
+        internal int Revision;
+        internal int Tick;
     }
 
     internal readonly record struct CrankInput(float Height, int Actor);

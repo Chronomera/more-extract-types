@@ -7,13 +7,13 @@ Optional rooms use the map's wall, floor and ceiling materials, with regional ar
 | Extraction | Requirement |
 | --- | --- |
 | Standard Quota | The game's mandatory dollar-target extractor, with its original controls. |
-| Weighted | Starts automatically when the settled load reaches the mass target. |
+| Weighted | Once the settled load reaches the mass target, the stock extraction alarm and local red lights warn for three seconds before the lift rises. |
 | Quantity | Requires a minimum number of distinct valuables. |
 | Value Precision | The combined current value must be within the displayed range. |
 | Weight Precision | The combined base mass must be within the displayed range. |
 | Gilded | Reach the dollar target with valuables in good condition and remove any rejected cargo. The bonus extractor pulls cargo off its stationary deck and up the shaft. Suction can pull a tumbling semibot in from the surrounding floor. The fall back down can deal damage. The iris waits for the shaft to clear. |
-| Conveyor Chutes | Find the wooden drawers around the map and bring them back to the cabinet. The first door opening or entry into a doorless room assigns pairs of small valuable types found on the map. Put one of each pictured item into a drawer. Any matching copy counts. Push the drawer fully into the cabinet and grab its green **Send** button. The trapdoors release the two items one at a time onto the continuously moving belt. The drawer stays seated and pays when the second item reaches the outlet. Pull the drawer outward to remove it after shipment. |
-| Balanced | Grab the wheel and sweep the beam clockwise to raise the tilting platform at a steady speed, even when empty. Pausing, pulling back, or letting go allows the platform to unwind. Heavier loads unwind faster and require more grab strength to raise. Cargo pays when it reaches the top and meets the dollar target. The pit has a spiral recovery ramp, and falling valuables take normal impact damage. |
+| Conveyor Chutes | Find the wooden drawers around the map and bring them back to the cabinet. The first door opening or entry into a doorless room assigns pairs of small valuable types found on the map. Put one of each pictured item into a drawer. Any matching copy counts. Lift the drawer to the opening and push it in. The opening guides the drawer sideways and straightens it as it approaches. Grab the green **Send** button to drop the two items onto the moving belt one at a time. The drawer stays seated and pays when the second item reaches the outlet. Pull it outward to remove it after shipment. |
+| Balanced | Grab the wheel and sweep the beam clockwise to raise the tilting platform, even when empty. A heavy load rises more slowly, and players cranking together combine their grab strength. If the load overpowers the crew or the crew stops cranking, the platform accelerates down to a mechanical stop. Cargo pays when it reaches the top and meets the dollar target. The pit has a spiral recovery ramp, and falling valuables take normal impact damage. |
 | Expiring | Load valuables before the countdown ends. In solo, use the open center carriage. All three carriages depart automatically, even if empty. Closed carriages carry any remaining riders to the departure tunnel. As each carriage reaches the wall, it throws its riders back into the room, killing them on ejection. Loaded heads are also thrown back into the room for recovery. |
 
 Weighted, Quantity, both Precision variants, and Gilded start automatically once a qualifying load settles. Keep the load in place until the warning finishes. Balanced uses its crank, and Expiring leaves at its deadline. To send a Conveyor Chutes drawer, aim at its green button and use your normal **Grab** input. **Interact** also works on custom buttons. Bonus payouts use the cargo's current dollar value, the extraction's reward multiplier, and stock whole-thousand credit. Bonus rooms pay into the run balance independently of the mandatory quota.
@@ -87,7 +87,7 @@ This package targets one inspected game assembly. On other game builds the plugi
 
 ## Audio credits
 
-Bonus room sounds use the game's sound effects volume. Each extraction has an original synthesized warning. The recordings below were edited for timing, distance, and loudness. They are CC0 and were recorded by Joseph Sardin, with additional contributors listed where applicable. [BigSoundBank licensing](https://bigsoundbank.com/licenses.html)
+Bonus room sounds use the game's sound effects volume. Weighted plays the installed game's alarm, with an original warning as a fallback. The other bonus extractors have original warning cues. The idle Conveyor Chutes motor is loudest in the room and fades to silence at 22.5 m. The recordings below were edited for timing, distance, and loudness. They are CC0 and were recorded by Joseph Sardin, with additional contributors listed where applicable. [BigSoundBank licensing](https://bigsoundbank.com/licenses.html)
 
 | Extraction | Recordings |
 | --- | --- |

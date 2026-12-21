@@ -2,6 +2,13 @@
 
 The build targets the pinned Windows Mono assembly for R.E.P.O. v0.5.4. Isolated game runs use BepInExPack 5.4.2305 and redirect stock save paths to test-only locations. Unity fixtures move actual stock valuables, observe the native extraction state and reconcile currency, total haul and completion. The local run folders contain the fixture results and Unity logs under `.local/more-extract-types-standard-test`.
 
+## Warning, crank, and drawer tuning (1.5.1)
+
+- An offline audio fixture checked Weighted's selection of the native alarm, fallback, three-second warning lifecycle and reset, as well as nearby warning lights and Balanced's one-shot bottom stop. The stock alarm member was checked against the pinned game assembly.
+- The Balanced crank simulation measured 1.12 seconds for the first 10% of an empty unwind and 6.48 seconds to reach the bottom. It checked acceleration past powered speed, load ordering, the exact bottom stop, and lifting a heavy load with two contributors.
+- Drawer alignment checks covered deliberate inward approach, lateral and rotational correction, and withdrawal. The guide applies no vertical force. The offline motor test verified the custom falloff, including 10% gain at 15 m and zero at 22.5 m.
+- In-mission listening and visual checks for the new warnings, the revised drawer handling, and live two-player cranking remain pending.
+
 ## Extraction controls, recovery, and test modes (1.5.0)
 
 - The Balanced geometry audit verified that the revised lining removes the overlapping slab and wall faces while retaining floor, collision, and spiral ramp coverage. The final Unity run used the stock grab beam at four crank positions across two room orientations. The wheel and cradle advanced at the same steady rate and unwound on idle, reversal, release, and overload.

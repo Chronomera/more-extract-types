@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.1
+
+- Weighted plays the stock R.E.P.O. extraction alarm and pulses nearby red warning fixtures for three seconds before ascent. Withdrawing the qualifying load cancels the warning and resets the lights. The other bonus extractors pair local warning fixtures with their own cues.
+- Balanced accelerates as it unwinds and hits a mechanical stop at the bottom. Heavy loads raise more slowly, and players actively cranking together can combine their grip strength. Removed the floating ramp label.
+- Conveyor Chutes centers and straightens the drawer during deliberate insertion while the player supplies the lift. The continuous belt motor fades to 10% at 15 m and is silent at 22.5 m.
+
 ## 1.5.0
 
 - Removed overlapping faces at Balanced's pit lining and upper walkway. The crank now raises at a steady rate during an active clockwise sweep. Heavier loads require more grab strength and unwind faster.

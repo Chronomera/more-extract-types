@@ -13,7 +13,8 @@ internal sealed partial class LiftRoom
     private const float DrawerPullDistance = 0.16f;
     private const float DrawerDockGrace = 0.40f;
     private const float DrawerGuideStart = -1.16f;
-    private const float DrawerGuideFull = -0.63f;
+    private const float DrawerGuideFull = -0.82f;
+    private const float DrawerGuideStrokeTime = 0.13f;
     private const float DrawerLatchDepth = -0.40f;
     private const float DrawerBeamMotion = 0.002f;
     private const float DockClosureClosed = 0.471f;
@@ -109,7 +110,12 @@ internal sealed partial class LiftRoom
             if (holder)
             {
                 var beam = DrawerBeamPosition(holder!);
-                beamTravel = SampleDrawerBeam(drawer, holder!, beam, out _);
+                beamTravel = SampleDrawerBeam(drawer, holder!, beam, out var newGrab);
+                var crossTravel = Mathf.Max(Mathf.Abs(beamTravel.x), Mathf.Abs(beamTravel.y));
+                if (newGrab || beamTravel.z < -DrawerBeamMotion || crossTravel > Mathf.Max(0.008f, beamTravel.z * 1.2f))
+                    drawer.LastInwardGuideStroke = float.NegativeInfinity;
+                else if (beamTravel.z > DrawerBeamMotion)
+                    drawer.LastInwardGuideStroke = Time.fixedTime;
                 aim = beam - machinery.InverseTransformDirection(drawer.Body.rotation * holder!.localGrabPosition);
             }
             else
@@ -126,8 +132,13 @@ internal sealed partial class LiftRoom
                 var target = aim - slot.Position;
                 if (Mathf.Abs(delta.x) > 0.44f || delta.y is < -0.32f or > 0.43f ||
                     delta.z is < DrawerGuideStart or > 0.12f || Mathf.Abs(target.x) > 0.43f || Mathf.Abs(target.y) > 0.43f ||
-                    beamTravel.z < -DrawerBeamMotion || LeavingDrawerSlot(target, beamTravel))
+                    beamTravel.z < -DrawerBeamMotion)
                     continue;
+                if (LeavingDrawerSlot(target, beamTravel))
+                {
+                    drawer.LastInwardGuideStroke = float.NegativeInfinity;
+                    continue;
+                }
 
                 var up = drawer.Body.rotation * Vector3.up;
                 var forward = drawer.Body.rotation * Vector3.forward;
@@ -137,7 +148,9 @@ internal sealed partial class LiftRoom
                     delta.z < DrawerLatchDepth || Mathf.Abs(target.x) > 0.27f || Mathf.Abs(target.y) > 0.32f ||
                     target.z < -0.23f || target.z < delta.z - 0.06f || upright < 0.91f || facing < 0.93f)
                 {
-                    if (holder && target.z > delta.z + 0.04f && upright > 0.63f && facing > 0.52f &&
+                    // Bridge the gaps between remote beam samples only while the drawer still travels inward.
+                    if (holder && Time.fixedTime - drawer.LastInwardGuideStroke <= DrawerGuideStrokeTime &&
+                        target.z > delta.z + 0.04f && upright > 0.63f && facing > 0.52f &&
                         (beamTravel.z > DrawerBeamMotion || velocity.z > 0.035f))
                         GuideDrawer(drawer.Body, delta, velocity, up, forward);
                     continue;
@@ -163,13 +176,12 @@ internal sealed partial class LiftRoom
     {
         if (body.isKinematic)
             return;
-        var strength = Mathf.InverseLerp(DrawerGuideStart, DrawerGuideFull, offset.z);
-        var centering = new Vector3(-offset.x * 13f - velocity.x * 2.4f, (0.025f - offset.y) * 11f - velocity.y * 2.2f, 0f);
-        var straightening = (Vector3.Cross(up, machinery.up) + Vector3.Cross(forward, machinery.forward)) * 18f -
-            body.angularVelocity * 2.5f;
-        // The player supplies all insertion travel. These forces only guide the drawer across and around the opening.
-        body.AddForce(machinery.TransformDirection(Vector3.ClampMagnitude(centering, 4.2f)) * strength, ForceMode.Acceleration);
-        body.AddTorque(Vector3.ClampMagnitude(straightening, 10f) * strength, ForceMode.Acceleration);
+        var strength = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(DrawerGuideStart, DrawerGuideFull, offset.z));
+        var centering = Mathf.Clamp(-offset.x * 20f - velocity.x * 3.2f, -5.2f, 5.2f);
+        var straightening = (Vector3.Cross(up, machinery.up) + Vector3.Cross(forward, machinery.forward)) * 24f -
+            body.angularVelocity * 3f;
+        body.AddForce(machinery.right * (centering * strength), ForceMode.Acceleration);
+        body.AddTorque(Vector3.ClampMagnitude(straightening, 13f) * strength, ForceMode.Acceleration);
     }
 
     private void SeatDrawer(Drawer drawer, DrawerSlot slot, bool readyOnDock)
@@ -380,6 +392,7 @@ internal sealed partial class LiftRoom
         internal PhysGrabber? BeamHolder { get; set; }
         internal int BeamRevision { get; set; }
         internal Vector3 LastBeamPosition { get; set; }
+        internal float LastInwardGuideStroke { get; set; } = float.NegativeInfinity;
         internal Vector3 PullBaseline { get; set; }
         internal RigidbodyConstraints FreeConstraints { get; set; }
         internal bool FreeKinematic { get; set; }

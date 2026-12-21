@@ -185,7 +185,8 @@ internal sealed partial class LiftRoom : MonoBehaviour
                     new(0.09f, 0.01f, 0.555f), paint, false);
             }
             Box(machinery, "Caged corner lamp", new(side * markerX, 0.17f, markerZ + 0.1f), new(0.4f, 0.3f, 0.24f), trim, false);
-            Box(machinery, "Lens", new(side * markerX, 0.18f, markerZ - 0.035f), new(0.28f, 0.19f, 0.035f), lens, false);
+            var fixture = Box(machinery, "Lens", new(side * markerX, 0.18f, markerZ - 0.035f), new(0.28f, 0.19f, 0.035f), lens, false);
+            AddWarningFixture(fixture, lens);
         }
         markers = [Lamp(new(-markerX, 0.31f, markerZ - 0.1f), new Color(1f, 0.6f, 0.19f), 2.7f, machinery),
             Lamp(new(markerX, 0.31f, markerZ - 0.1f), new Color(1f, 0.6f, 0.19f), 2.7f, machinery)];
@@ -519,6 +520,7 @@ internal sealed partial class LiftRoom : MonoBehaviour
 
     private void OnDestroy()
     {
+        EndWarning();
         foreach (var area in safeLoadAreas)
             ExtractionFrogSafety.RemoveArea(area);
         if (drawerSlideMaterial)

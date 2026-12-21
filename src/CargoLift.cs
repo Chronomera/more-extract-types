@@ -153,11 +153,20 @@ internal sealed partial class CargoLift : MonoBehaviour
         {
             if (IsTram)
                 PlayDepartureWarning();
+            else if (Kind == ExtractionKind.Weighted)
+            {
+                if (remote == Stage.Opening)
+                    room.BeginWarningAt(snapshot.Hatch * LiftRoom.WeightedWarningSeconds);
+            }
             else if (remote is Stage.Opening or Stage.Ascending || Kind == ExtractionKind.Balanced)
                 room.BeginWarning();
         }
         if (displayedStage == Stage.Opening && remote == Stage.Loading)
             room.CancelWarning();
+        if (Kind == ExtractionKind.Weighted && remote == Stage.Ascending && displayedStage is Stage.Loading or Stage.Opening)
+            room.BeginWeightedMotion();
+        if (Kind == ExtractionKind.Weighted && displayedStage == Stage.Opening && remote is Stage.Settling or Stage.Complete)
+            room.EndWarning();
         if (displayedStage == Stage.Ascending && (remote is Stage.Settling or Stage.Complete) && Kind != ExtractionKind.ConveyorChutes)
             room.MotionEnded();
         if (remote == Stage.Complete && displayedStage != remote && Kind != ExtractionKind.ConveyorChutes)
@@ -166,6 +175,8 @@ internal sealed partial class CargoLift : MonoBehaviour
             room.LockHatch();
         displayedStage = stage = remote;
         hatch = snapshot.Hatch;
+        if (Kind == ExtractionKind.Weighted && remote == Stage.Opening)
+            elapsed = hatch * LiftRoom.WeightedWarningSeconds;
         liftHeight = snapshot.Height;
         ownerActor = snapshot.Actor;
         display = snapshot.Message;
@@ -368,6 +379,7 @@ internal sealed partial class CargoLift : MonoBehaviour
             return;
         }
         var expiring = plan.Kind == ExtractionKind.Expiring;
+        var weighted = plan.Kind == ExtractionKind.Weighted;
         var due = expiring && MissionClock.Elapsed >= plan.Deadline;
         Scan(out var load, out var clear, out var still, timed: expiring,
             frame: expiring ? room.TramFrame(LiftRoom.SoloCarriage) : null);
@@ -422,13 +434,15 @@ internal sealed partial class CargoLift : MonoBehaviour
             ownerActor = 0;
             stage = Stage.Loading;
         }
-        room.SetInteractionReady(manual && stage == Stage.Loading && ready && stillTime >= 0.2f);
+        room.SetInteractionReady(manual && stage == Stage.Loading && ready && stillTime >= 0.2f && (!weighted || hatch == 0f));
 
         if (stage == Stage.Loading)
         {
-            CloseShaft(delta);
+            var shaftClosed = CloseShaft(delta);
             room.Markers(0.32f);
             Show(clear || expiring || Kind == ExtractionKind.Gilded ? LoadText(load) : $"CLEAR DECK\n{LoadText(load)}");
+            if (weighted && !shaftClosed)
+                return;
             var requested = TakeActivation(out var actor);
             if (expiring || stillTime < (manual ? 0.2f : 0.85f) || (manual && !requested))
                 return;
@@ -436,18 +450,28 @@ internal sealed partial class CargoLift : MonoBehaviour
             room.BeginWarning();
             stage = Stage.Opening;
             elapsed = 0f;
+            if (weighted)
+            {
+                Show($"STEP BACK · 3\n{LoadText(load)}");
+                return;
+            }
         }
 
         elapsed += delta;
-        hatch = Mathf.MoveTowards(hatch, 1f, delta / 1.2f);
+        hatch = weighted ? Mathf.Clamp01(elapsed / LiftRoom.WeightedWarningSeconds) : Mathf.MoveTowards(hatch, 1f, delta / 1.2f);
         room.Hatch(hatch);
         room.Markers(0.55f + 0.95f * Mathf.PingPong(elapsed * 4f, 1f));
-        Show($"STEP BACK\n{LoadText(load)}");
+        var warning = weighted ? $"STEP BACK · {Mathf.Max(1, Mathf.CeilToInt(LiftRoom.WeightedWarningSeconds - elapsed))}" : "STEP BACK";
+        Show($"{warning}\n{LoadText(load)}");
         if (hatch < 1f)
             return;
 
         if (Commit())
+        {
+            if (weighted)
+                room.BeginWeightedMotion();
             Rise(delta);
+        }
         else
             room.CancelWarning();
     }
