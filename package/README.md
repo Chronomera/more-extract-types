@@ -87,7 +87,7 @@ This package targets one inspected game assembly. On other game builds the plugi
 
 ## Audio credits
 
-Bonus room sounds use the game's sound effects volume. The recordings below were edited for timing, distance, and loudness. They are CC0 and were recorded by Joseph Sardin, with additional contributors listed where applicable. [BigSoundBank licensing](https://bigsoundbank.com/licenses.html)
+Bonus room sounds use the game's sound effects volume. Each extraction has an original synthesized warning. The recordings below were edited for timing, distance, and loudness. They are CC0 and were recorded by Joseph Sardin, with additional contributors listed where applicable. [BigSoundBank licensing](https://bigsoundbank.com/licenses.html)
 
 | Extraction | Recordings |
 | --- | --- |
