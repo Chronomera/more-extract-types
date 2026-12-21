@@ -32,7 +32,7 @@ internal sealed partial class LiftRoom : MonoBehaviour
     private AudioSource effects = null!;
     private AudioSource motor = null!;
     private AudioClip warning = null!;
-    private AudioClip latch = null!;
+    private AudioClip? latch;
     private AudioClip finish = null!;
     private bool interactionReady;
     internal RoomSurfaces Surfaces { get; private set; } = null!;
@@ -472,6 +472,8 @@ internal sealed partial class LiftRoom : MonoBehaviour
         if (!controlLight || ready == interactionReady)
             return;
         interactionReady = ready;
+        if (ready)
+            PlayCalibration();
         var color = ready ? new Color32(44, 137, 61, 255) : new Color32(104, 72, 23, 255);
         controlLight.color = color;
         if (controlLight.HasProperty("_EmissionColor"))

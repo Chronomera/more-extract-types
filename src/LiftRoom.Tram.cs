@@ -102,12 +102,17 @@ internal sealed partial class LiftRoom
 
     private static float TramDistance(float elapsed) => TrackTravel * Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0.80f, Travel, elapsed));
 
-    internal void OpenBoardingDoors(float seconds) => SetTramDoors(1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(seconds / 0.9f)));
+    internal void OpenBoardingDoors(float seconds)
+    {
+        PlayTramBoarding(seconds);
+        SetTramDoors(1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(seconds / 0.9f)));
+    }
 
     private void MoveTram(float elapsed)
     {
         if (!tramRoot)
             return;
+        PlayTramDeparture(elapsed);
         if (elapsed > 0f && !tramDeparting && passengers)
         {
             tramDeparting = true;

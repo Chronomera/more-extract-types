@@ -76,3 +76,19 @@ Use More Extract Types 1.2.0 on every client for Headman Manor bonus rooms and t
 Expiring assigns one carriage to each participating crew, marked **Allied extraction** or **Rival extraction**. The three carriages depart at the same deadline and each crew is paid for the cargo in its own carriage. On the other three native maps, mixed More Extract Types versions can still draw Weighted and Expiring when everyone supports them. Mandatory-point replacements are available in solo. Ordinary co-op uses the stock extractors.
 
 This package targets one inspected game assembly. On other game builds the plugin logs that it is disabled. To troubleshoot a missing room, check replacement mode, map assignment, the placement chance and `BepInEx/LogOutput.log`. Enable `EnableDebugLogging` to see bonus assignment details.
+
+## Audio credits
+
+Bonus room sounds use the game's sound effects volume. The recordings below were edited for timing, distance, and loudness. They are CC0 and were recorded by Joseph Sardin, with additional contributors listed where applicable. [BigSoundBank licensing](https://bigsoundbank.com/licenses.html)
+
+| Extraction | Recordings |
+| --- | --- |
+| Weighted | [Manual chain hoist, mounted](https://bigsoundbank.com/manual-chain-hoist-mounted-s1133.html) |
+| Quantity | [Pneumatic cylinder](https://bigsoundbank.com/pneumatic-cylinder-small-3-s1493.html), [air compressor](https://bigsoundbank.com/air-compressor-s1487.html) |
+| Value Precision | [Water meter and pressure switch](https://bigsoundbank.com/water-meter-s1304.html) |
+| Weight Precision | [Elevator](https://bigsoundbank.com/elevator-3-floors-s1711.html), [roller shutter](https://bigsoundbank.com/manual-roller-shutter-opening-int--s2469.html) |
+| Gilded | [Air extractor](https://bigsoundbank.com/air-extractor-s1032.html), [ventilation](https://bigsoundbank.com/ventilation-3-s2434.html), [sliding door opening](https://bigsoundbank.com/car-sliding-door-opening-s1510.html) and [closing](https://bigsoundbank.com/car-sliding-door-closing-s1511.html), [sliding door by RodolpheKay](https://bigsoundbank.com/opening-closing-an-sliding-door-s0336.html) |
+| Conveyor Chutes | [Roller shutter](https://bigsoundbank.com/volet-roulant-manuel-fermeture-ext-2-s2475.html), [metal drawers](https://bigsoundbank.com/metal-drawers-1-s0792.html), [falling sheet steel](https://bigsoundbank.com/chute-barre-d-acier-en-tole-4-s1774.html) |
+| Balanced | [Manual winch #1](https://bigsoundbank.com/manual-winch-1-s0901.html), [manual winch #2](https://bigsoundbank.com/manual-winch-2-s0902.html), [manual chain hoist, downhill](https://bigsoundbank.com/manual-chain-hoist-downhill-s1134.html) |
+| Expiring | [Tram departure](https://bigsoundbank.com/tram-starts-and-departs-1-s3538.html), [sliding door opening](https://bigsoundbank.com/car-sliding-door-opening-s1510.html) and [closing](https://bigsoundbank.com/car-sliding-door-closing-s1511.html), [train door beeps with Axeline T.](https://bigsoundbank.com/train-door-beeps-s3343.html) |
+| Common cues | [Old switch](https://bigsoundbank.com/old-switch-s0540.html), [thermostat relay](https://bigsoundbank.com/thermostat-1-s2191.html), [industrial bell](https://bigsoundbank.com/industrial-doorbell-s1269.html) |

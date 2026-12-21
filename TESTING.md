@@ -2,6 +2,10 @@
 
 The build targets the pinned Windows Mono assembly for R.E.P.O. v0.5.4. Isolated game runs use BepInExPack 5.4.2305 and redirect stock save paths to test-only locations. Unity fixtures move actual stock valuables, observe the native extraction state and reconcile currency, total haul and completion. The local run folders contain the fixture results and Unity logs under `.local/more-extract-types-standard-test`.
 
+## Recorded extraction audio (1.2.1)
+
+The Unity audio fixture loaded 36 recorded clips across all eight optional rooms. It verified the stock SFX mixer, spatial sources, loop boundaries and fades, silence when the Balanced crank is still, and quieter playback while it unwinds. The Expiring check verified separate boarding and closing sounds, a warning before departure, and one moving rail cue after the doors close. Generated solo missions also exercised two drawer payouts and a Gilded suction payout after the audio changes.
+
 ## Launch controls and machinery (1.2.0)
 
 - The solo Unity fixture fired the stock grab beam at all six manual bonus types. It checked readiness gating and sent two drawers with independently spawned copies. The second pair's original examples were destroyed before sending. Only the loaded copies were consumed, and both shipments credited the run without advancing the stock quota.

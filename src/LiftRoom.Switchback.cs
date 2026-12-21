@@ -235,7 +235,7 @@ internal sealed partial class LiftRoom
         drawer.PullHolder = holder;
         drawer.PullBaseline = holder ? Mathf.Min(slot.Position.z, DrawerGrabTarget(drawer, holder!).z) : slot.Position.z;
         slot.Drawer = drawer;
-        effects.PlayOneShot(latch);
+        PlayDrawerHandling(slot.Position, seated: true);
     }
 
     private void UpdateSeatedDrawer(Drawer drawer, DrawerSlot slot, PhysGrabber? holder)
@@ -260,10 +260,10 @@ internal sealed partial class LiftRoom
             return;
         var drawer = room.drawers.Find(value => value.Physical == __1);
         if (drawer?.Slot is { } slot && (room.activeDrawerSlot < 0 || room.drawerSlots[room.activeDrawerSlot] != slot))
-            UnseatDrawer(drawer, slot);
+            room.UnseatDrawer(drawer, slot);
     }
 
-    private static void UnseatDrawer(Drawer drawer, DrawerSlot slot)
+    private void UnseatDrawer(Drawer drawer, DrawerSlot slot)
     {
         drawer.Body.constraints = drawer.FreeConstraints;
         drawer.Body.WakeUp();
@@ -272,6 +272,7 @@ internal sealed partial class LiftRoom
         drawer.PullHolder = null;
         slot.Drawer = null;
         slot.Indicator.sharedMaterial = slot.Open;
+        PlayDrawerHandling(slot.Position, seated: false);
     }
 
     private static PhysGrabber? DrawerHolder(Drawer drawer)

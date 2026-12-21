@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.1
+
+- Replaced synthesized machine audio with edited recordings for all eight bonus extraction types. Controls, warnings, movement, and payout cues follow the machine's stages and use the game's sound effects volume.
+- Balanced clicks as the wheel turns and plays softer chain movement as it unwinds. Expiring signals before closing the doors, then the rail sound follows the departing tram. Conveyor Chutes has separate socket, belt, and outfeed sounds.
+
 ## 1.2.0
 
 - Added native bonus rooms and matching doorway finishes for Headman Manor.

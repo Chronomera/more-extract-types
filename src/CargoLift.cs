@@ -116,8 +116,6 @@ internal sealed class CargoLift : MonoBehaviour
     {
         room.SetInteractionReady(stage == Stage.Loading && snapshot.Ready);
         room.ApplyPlatformRotation(snapshot.Tilt);
-        if (Kind == ExtractionKind.Balanced && float.IsFinite(snapshot.CrankTravel))
-            room.DriveCrank(snapshot.CrankTravel);
         if (Kind == ExtractionKind.ValuePrecision && float.IsFinite(snapshot.Target) && float.IsFinite(snapshot.Lower) &&
             float.IsFinite(snapshot.Upper) && snapshot.Lower >= 0f && snapshot.Target >= snapshot.Lower &&
             snapshot.Target <= snapshot.Upper && snapshot.Dollars >= 0)
@@ -137,16 +135,26 @@ internal sealed class CargoLift : MonoBehaviour
         var remote = (Stage)snapshot.Stage;
         if (IsTram && displayedStage == Stage.Complete)
             return;
-        if (remote == Stage.Opening && displayedStage != remote)
+        if ((remote == Stage.Opening && displayedStage != remote) ||
+            (displayedStage == Stage.Loading && (Kind == ExtractionKind.ConveyorChutes && remote == Stage.Ascending ||
+                                                 Kind == ExtractionKind.Balanced && remote == Stage.Settling)))
             room.BeginWarning();
-        if (remote == Stage.Complete && displayedStage != remote)
+        if (displayedStage == Stage.Opening && remote == Stage.Loading)
+            room.CancelWarning();
+        if (displayedStage == Stage.Ascending && (remote is Stage.Settling or Stage.Complete) && Kind != ExtractionKind.ConveyorChutes)
+            room.MotionEnded();
+        if (remote == Stage.Complete && displayedStage != remote && Kind != ExtractionKind.ConveyorChutes)
             room.CompleteAudio();
+        if (remote == Stage.Complete && hatch > 0f && snapshot.Hatch == 0f && !IsTram)
+            room.LockHatch();
         displayedStage = stage = remote;
         hatch = snapshot.Hatch;
         liftHeight = snapshot.Height;
         ownerActor = snapshot.Actor;
         display = snapshot.Message;
-        if (Kind != ExtractionKind.Balanced)
+        if (Kind == ExtractionKind.Balanced)
+            room.PlayCrankMovement(snapshot.Height);
+        else
             room.Drive(remote == Stage.Ascending);
         room.Deck(snapshot.Height);
         room.Hatch(snapshot.Hatch);
@@ -196,7 +204,11 @@ internal sealed class CargoLift : MonoBehaviour
                 room.LabelTram(tramActors);
         }
         if (IsTram && stage == Stage.Loading && LevelGenerator.Instance && LevelGenerator.Instance.Generated)
+        {
             room.OpenBoardingDoors(MissionClock.Elapsed);
+            if (plan.Deadline - MissionClock.Elapsed <= Plugin.Settings.Expiring.Warning)
+                PlayDepartureWarning();
+        }
         if (manual && stage == Stage.Loading)
         {
             var slot = Kind == ExtractionKind.ConveyorChutes ? room.ReadDrawerActivation() : -1;
@@ -214,9 +226,11 @@ internal sealed class CargoLift : MonoBehaviour
     {
         if (!manual || stage != Stage.Loading)
             return;
-        if (Kind == ExtractionKind.ConveyorChutes
-            ? slot < 0 || slot >= room.TotalDrawers || (room.ReadyDrawerMask & (1 << slot)) == 0
-            : slot != -1 || !room.InteractionReady)
+        var drawer = Kind == ExtractionKind.ConveyorChutes;
+        if (drawer ? slot < 0 || slot >= room.TotalDrawers : slot != -1)
+            return;
+        room.PlayButton(slot);
+        if (drawer ? (room.ReadyDrawerMask & (1 << slot)) == 0 : !room.InteractionReady)
             return;
         if (shared)
             GetComponent<RivalsLiftNetwork>().RequestActivation(slot);
@@ -333,22 +347,19 @@ internal sealed class CargoLift : MonoBehaviour
             // Capture the deadline load before beginning the warning animation.
             if (Commit())
             {
-                room.BeginWarning();
+                PlayDepartureWarning();
                 hatch = 1f;
                 room.Hatch(hatch);
                 Rise(delta);
             }
             return;
         }
-        if (expiring && !departureWarning && plan.Deadline - MissionClock.Elapsed <= Plugin.Settings.Expiring.Warning)
-        {
-            departureWarning = true;
-            room.BeginWarning();
-        }
         if (ready)
             stillTime += delta;
         else
         {
+            if (stage == Stage.Opening)
+                room.CancelWarning();
             stillTime = 0f;
             ownerActor = 0;
             stage = Stage.Loading;
@@ -380,6 +391,16 @@ internal sealed class CargoLift : MonoBehaviour
 
         if (Commit())
             Rise(delta);
+        else
+            room.CancelWarning();
+    }
+
+    private void PlayDepartureWarning()
+    {
+        if (departureWarning)
+            return;
+        departureWarning = true;
+        room.BeginWarning();
     }
 
     private void UpdateBalanced(float delta)
@@ -390,7 +411,6 @@ internal sealed class CargoLift : MonoBehaviour
             (!shared || ownerActor > 0 && RivalsBridge.CanStart) && Commit())
         {
             crankTravel = 0f;
-            room.Drive(false);
             room.BeginWarning();
             stage = Stage.Settling;
             Show("UNLOADING");
@@ -424,7 +444,7 @@ internal sealed class CargoLift : MonoBehaviour
     {
         var input = room.AdvanceCrank(liftHeight, mass, shared);
         crankTravel = input.Height - liftHeight;
-        room.DriveCrank(crankTravel);
+        room.PlayCrankMovement(input.Height);
         room.Deck(input.Height);
         liftHeight = input.Height;
         return input;
@@ -684,6 +704,7 @@ internal sealed class CargoLift : MonoBehaviour
         if (height < LiftRoom.Travel)
             return;
         room.Drive(false);
+        room.MotionEnded();
         stage = Stage.Settling;
         if (Kind == ExtractionKind.Gilded)
             room.UpdateGildedIntake(0f, delta, authoritative: true);

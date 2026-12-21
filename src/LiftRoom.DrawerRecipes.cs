@@ -15,6 +15,7 @@ internal sealed partial class LiftRoom
     private const float RecipeHeight = 0.41f;
     private const float PackingGap = 0.035f;
     private const int MaximumRecipeKeyLength = 200;
+    private int replicatedDrawerSeats = -1;
     private static readonly StringComparer RecipeNames = StringComparer.OrdinalIgnoreCase;
     private static readonly AccessTools.FieldRef<ValuableDirector, bool> LevelLootReady =
         AccessTools.FieldRefAccess<ValuableDirector, bool>("setupComplete");
@@ -330,7 +331,22 @@ internal sealed partial class LiftRoom
             AvailableDrawerMask = available;
             nextPortraitSearch = 0;
         }
+        var previousCompletion = CompletedDrawerMask;
         CompletedDrawerMask |= completed & AvailableDrawerMask;
+        seated &= AvailableDrawerMask & ~CompletedDrawerMask;
+        if (replicatedDrawerSeats >= 0)
+        {
+            var moved = (replicatedDrawerSeats ^ seated) & ~CompletedDrawerMask;
+            for (var i = 0; i < drawerSlots.Count; i++)
+                if ((moved & (1 << i)) != 0)
+                    PlayDrawerHandling(drawerSlots[i].Position, (seated & (1 << i)) != 0);
+            if (previousCompletion != CompletedDrawerMask)
+            {
+                MotionEnded();
+                CompleteAudio();
+            }
+        }
+        replicatedDrawerSeats = seated;
         ReadyDrawerMask = ready & AvailableDrawerMask & ~CompletedDrawerMask;
         ProcessedDrawerMask |= processed & ((1 << drawers.Count) - 1);
         for (var i = 0; i < drawers.Count; i++)
