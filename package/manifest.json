@@ -1,6 +1,6 @@
 {
   "name": "MoreExtractTypes",
-  "version_number": "1.5.1",
+  "version_number": "1.6.0",
   "website_url": "https://github.com/Chronomera/more-extract-types/issues",
   "description": "Eight custom extraction types for R.E.P.O. v0.5.4 with automatic goals, difficulty-based rewards, solo inspection and single-extract tests, plus optional Rivals and ExtractionPointConfirmButton support.",
   "dependencies": [

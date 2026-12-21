@@ -12,6 +12,7 @@ internal sealed partial class CargoLift : MonoBehaviour
     private static readonly HashSet<string> StockNames = LoadStockNames();
 
     private readonly List<Cargo> cargo = new();
+    private readonly List<PhysGrabObject> overhangingCargo = new();
     private readonly List<Committed> committed = new();
     private readonly List<ValuableItem> committedItems = new();
     private readonly List<ValuableItem> drawerShipment = new();
@@ -153,19 +154,19 @@ internal sealed partial class CargoLift : MonoBehaviour
         {
             if (IsTram)
                 PlayDepartureWarning();
-            else if (Kind == ExtractionKind.Weighted)
+            else if (room.HasFreightDeck)
             {
                 if (remote == Stage.Opening)
-                    room.BeginWarningAt(snapshot.Hatch * LiftRoom.WeightedWarningSeconds);
+                    room.BeginWarningAt(snapshot.Hatch * LiftRoom.FreightWarningSeconds);
             }
             else if (remote is Stage.Opening or Stage.Ascending || Kind == ExtractionKind.Balanced)
                 room.BeginWarning();
         }
         if (displayedStage == Stage.Opening && remote == Stage.Loading)
             room.CancelWarning();
-        if (Kind == ExtractionKind.Weighted && remote == Stage.Ascending && displayedStage is Stage.Loading or Stage.Opening)
-            room.BeginWeightedMotion();
-        if (Kind == ExtractionKind.Weighted && displayedStage == Stage.Opening && remote is Stage.Settling or Stage.Complete)
+        if (room.HasFreightDeck && remote == Stage.Ascending && displayedStage is Stage.Loading or Stage.Opening)
+            room.BeginFreightMotion();
+        if (room.HasFreightDeck && displayedStage == Stage.Opening && remote is Stage.Settling or Stage.Complete)
             room.EndWarning();
         if (displayedStage == Stage.Ascending && (remote is Stage.Settling or Stage.Complete) && Kind != ExtractionKind.ConveyorChutes)
             room.MotionEnded();
@@ -175,8 +176,8 @@ internal sealed partial class CargoLift : MonoBehaviour
             room.LockHatch();
         displayedStage = stage = remote;
         hatch = snapshot.Hatch;
-        if (Kind == ExtractionKind.Weighted && remote == Stage.Opening)
-            elapsed = hatch * LiftRoom.WeightedWarningSeconds;
+        if (room.HasFreightDeck && remote == Stage.Opening)
+            elapsed = hatch * LiftRoom.FreightWarningSeconds;
         liftHeight = snapshot.Height;
         ownerActor = snapshot.Actor;
         display = snapshot.Message;
@@ -200,6 +201,7 @@ internal sealed partial class CargoLift : MonoBehaviour
             room.Drive(remote == Stage.Ascending);
         room.Deck(snapshot.Height);
         room.Hatch(snapshot.Hatch);
+        UpdateLoadBoundaryWarning();
         room.Markers(remote is Stage.Opening or Stage.Ascending ? 1.1f : 0.35f);
         if (remote is Stage.Ascending or Stage.Settling)
             MoveRemoteCargo(snapshot);
@@ -363,7 +365,11 @@ internal sealed partial class CargoLift : MonoBehaviour
                 enabled = false;
                 break;
         }
+        UpdateLoadBoundaryWarning();
     }
+
+    private void UpdateLoadBoundaryWarning() => room.SetLoadBoundaryWarning(stage == Stage.Opening ||
+        Kind == ExtractionKind.Balanced && (stage == Stage.Settling || stage == Stage.Loading && liftHeight > 0f));
 
     private void UpdateLoad(float delta)
     {
@@ -379,7 +385,7 @@ internal sealed partial class CargoLift : MonoBehaviour
             return;
         }
         var expiring = plan.Kind == ExtractionKind.Expiring;
-        var weighted = plan.Kind == ExtractionKind.Weighted;
+        var freight = room.HasFreightDeck;
         var due = expiring && MissionClock.Elapsed >= plan.Deadline;
         Scan(out var load, out var clear, out var still, timed: expiring,
             frame: expiring ? room.TramFrame(LiftRoom.SoloCarriage) : null);
@@ -434,14 +440,14 @@ internal sealed partial class CargoLift : MonoBehaviour
             ownerActor = 0;
             stage = Stage.Loading;
         }
-        room.SetInteractionReady(manual && stage == Stage.Loading && ready && stillTime >= 0.2f && (!weighted || hatch == 0f));
+        room.SetInteractionReady(manual && stage == Stage.Loading && ready && stillTime >= 0.2f && (!freight || hatch == 0f));
 
         if (stage == Stage.Loading)
         {
             var shaftClosed = CloseShaft(delta);
             room.Markers(0.32f);
             Show(clear || expiring || Kind == ExtractionKind.Gilded ? LoadText(load) : $"CLEAR DECK\n{LoadText(load)}");
-            if (weighted && !shaftClosed)
+            if (freight && !shaftClosed)
                 return;
             var requested = TakeActivation(out var actor);
             if (expiring || stillTime < (manual ? 0.2f : 0.85f) || (manual && !requested))
@@ -450,7 +456,7 @@ internal sealed partial class CargoLift : MonoBehaviour
             room.BeginWarning();
             stage = Stage.Opening;
             elapsed = 0f;
-            if (weighted)
+            if (freight)
             {
                 Show($"STEP BACK · 3\n{LoadText(load)}");
                 return;
@@ -458,18 +464,18 @@ internal sealed partial class CargoLift : MonoBehaviour
         }
 
         elapsed += delta;
-        hatch = weighted ? Mathf.Clamp01(elapsed / LiftRoom.WeightedWarningSeconds) : Mathf.MoveTowards(hatch, 1f, delta / 1.2f);
+        hatch = freight ? Mathf.Clamp01(elapsed / LiftRoom.FreightWarningSeconds) : Mathf.MoveTowards(hatch, 1f, delta / 1.2f);
         room.Hatch(hatch);
         room.Markers(0.55f + 0.95f * Mathf.PingPong(elapsed * 4f, 1f));
-        var warning = weighted ? $"STEP BACK · {Mathf.Max(1, Mathf.CeilToInt(LiftRoom.WeightedWarningSeconds - elapsed))}" : "STEP BACK";
+        var warning = freight ? $"STEP BACK · {Mathf.Max(1, Mathf.CeilToInt(LiftRoom.FreightWarningSeconds - elapsed))}" : "STEP BACK";
         Show($"{warning}\n{LoadText(load)}");
         if (hatch < 1f)
             return;
 
         if (Commit())
         {
-            if (weighted)
-                room.BeginWeightedMotion();
+            if (freight)
+                room.BeginFreightMotion();
             Rise(delta);
         }
         else
@@ -540,6 +546,8 @@ internal sealed partial class CargoLift : MonoBehaviour
         crankTravel = input.Height - liftHeight;
         room.PlayCrankMovement(input.Height);
         room.Deck(input.Height);
+        if (input.BottomImpactSpeed > 0f)
+            room.JoltCradleCargo(input.BottomImpactSpeed);
         liftHeight = input.Height;
         return input;
     }
@@ -620,7 +628,10 @@ internal sealed partial class CargoLift : MonoBehaviour
 
     private bool Commit()
     {
-        if (shared && !IsTram && !ReserveCrewShipment())
+        var sharedReady = !shared || IsTram || (Kind == ExtractionKind.Gilded
+            ? cargo.Count <= MaximumSharedGildedCargo && (!scaledSettlement || RivalsBridge.CanStartShipment(ownerActor, shipmentSequence))
+            : ReserveCrewShipment(cargo, ownerActor));
+        if (!sharedReady)
         {
             stillTime = 0f;
             ownerActor = 0;
@@ -633,16 +644,7 @@ internal sealed partial class CargoLift : MonoBehaviour
 
         // The current scan and first movement share a physics tick.
         foreach (var item in cargo)
-        {
-            var body = item.Item.Physical.rb;
-            var tracked = new Committed(item, body.position, body.isKinematic, body.detectCollisions, committed.Count);
-            committed.Add(tracked);
-            committedItems.Add(item.Item);
-            ExtractionFrogSafety.Commit(item.Item.Physical);
-            item.Item.Physical.OverrideGrabDisable(2f);
-            body.isKinematic = true;
-            body.detectCollisions = false;
-        }
+            HoldCargo(item);
         if (shared)
         {
             // Clients reconstruct absolute cargo positions by adding the lift travel to the packet origin.
@@ -651,6 +653,14 @@ internal sealed partial class CargoLift : MonoBehaviour
             carriedPositions = committed.Select(item => item.Position - origin).Concat(recovery.Select(item => item.Position - origin))
                 .SelectMany(position => new[] { position.x, position.y, position.z }).ToArray();
         }
+
+        // The lift can move once its in-bounds cargo qualifies. An item crossing the rim
+        // is struck by the mechanism without being counted, reserved, or paid out.
+        foreach (var physical in overhangingCargo)
+            if (physical)
+                physical.DestroyPhysGrabObject();
+        overhangingCargo.Clear();
+
         stage = Stage.Ascending;
         Show(plan.Kind switch { ExtractionKind.Expiring => "DEPARTING", ExtractionKind.Balanced => "UNLOADING", ExtractionKind.Gilded => "INTAKE ACTIVE",
             ExtractionKind.ConveyorChutes => "CONVEYING", _ => "LIFTING ↑" });
@@ -665,17 +675,30 @@ internal sealed partial class CargoLift : MonoBehaviour
     private int SharedCredit(long rawDollars) => (int)Math.Min(int.MaxValue,
         rawDollars * (scaledSettlement ? PayoutBasisPoints : 10_000L) / 10_000_000L);
 
-    private bool ReserveCrewShipment()
+    private void HoldCargo(Cargo item, bool atIntake = false)
     {
-        var views = cargo.Select(item => item.Id).ToArray();
-        var values = cargo.Select(item => item.Item.Dollars).ToArray();
-        return scaledSettlement ? RivalsBridge.ReserveShipment(ownerActor, shipmentSequence, views, values, PayoutBasisPoints)
-            : RivalsBridge.Reserve(ownerActor, views, values);
+        var physical = item.Item.Physical;
+        var body = physical.rb;
+        committed.Add(new Committed(item, body.position, body.isKinematic, body.detectCollisions, committed.Count, atIntake));
+        committedItems.Add(item.Item);
+        ExtractionFrogSafety.Commit(physical);
+        physical.OverrideGrabDisable(2f);
+        body.isKinematic = true;
+        body.detectCollisions = false;
+    }
+
+    private bool ReserveCrewShipment(IReadOnlyList<Cargo> contents, int actor)
+    {
+        var views = contents.Select(item => item.Id).ToArray();
+        var values = contents.Select(item => item.Item.Dollars).ToArray();
+        return scaledSettlement ? RivalsBridge.ReserveShipment(actor, shipmentSequence, views, values, PayoutBasisPoints)
+            : RivalsBridge.Reserve(actor, views, values);
     }
 
     private void Scan(out LoadSummary load, out bool clear, out bool still, bool timed, Transform? frame = null)
     {
         cargo.Clear();
+        overhangingCargo.Clear();
         scanned.Clear();
         inCart.Clear();
         var mass = 0f;
@@ -728,7 +751,15 @@ internal sealed partial class CargoLift : MonoBehaviour
             if (!scanned.Add(id))
                 continue;
             var body = physical.rb;
-            if (!Fits(body, deck) || (timed && (physical.grabbed || physical.grabbedLocal || body.isKinematic)) ||
+            if (!Fits(body, deck, out var overhang))
+            {
+                if (overhang && (room.HasFreightDeck || Kind == ExtractionKind.Balanced))
+                    overhangingCargo.Add(physical);
+                else
+                    clear = false;
+                continue;
+            }
+            if ((timed && (physical.grabbed || physical.grabbedLocal || body.isKinematic)) ||
                 (Kind == ExtractionKind.Balanced && (physical.grabbed || physical.grabbedLocal || !room.PlatformSupports(body))))
             {
                 clear = false;
@@ -751,28 +782,31 @@ internal sealed partial class CargoLift : MonoBehaviour
         load = new(cargo.Count, mass, (int)Math.Min(int.MaxValue, value), rejected);
     }
 
-    private bool Fits(Rigidbody body, Transform deck)
+    private bool Fits(Rigidbody body, Transform deck, out bool overhang)
     {
-        // Project box shapes directly so a tilted support doesn't inflate their world AABBs twice.
+        // Project box shapes directly so angled cargo and the tilted cradle are checked against the visible rim.
         var colliders = body.GetComponentsInChildren<Collider>();
         var half = room.LoadSize * 0.5f;
+        var balanced = Kind == ExtractionKind.Balanced;
+        var checkBoxOrientation = balanced || room.HasFreightDeck;
+        var fitsHeight = true;
+        var crossesRim = false;
         foreach (var collider in colliders)
         {
             if (!collider.enabled || collider.isTrigger || collider.attachedRigidbody != body)
                 continue;
             var bounds = collider.bounds;
-            var relaxed = plan.Kind == ExtractionKind.Balanced;
-            var center = deck.InverseTransformPoint(relaxed && collider is BoxCollider box
+            var center = deck.InverseTransformPoint(checkBoxOrientation && collider is BoxCollider box
                 ? box.transform.TransformPoint(box.center) : bounds.center);
-            var extents = relaxed && collider is BoxCollider oriented
+            var extents = checkBoxOrientation && collider is BoxCollider oriented
                 ? new Vector3(BoxExtent(deck.right, oriented), BoxExtent(deck.up, oriented), BoxExtent(deck.forward, oriented))
                 : new Vector3(ProjectedExtent(deck.right, bounds.extents), ProjectedExtent(deck.up, bounds.extents),
                     ProjectedExtent(deck.forward, bounds.extents));
-            if (Mathf.Abs(center.x) + extents.x > half.x || Mathf.Abs(center.z) + extents.z > half.z ||
-                center.y + extents.y > room.LoadSize.y || center.y - extents.y < (relaxed ? -0.32f : -0.14f))
-                return false;
+            crossesRim |= Mathf.Abs(center.x) + extents.x > half.x || Mathf.Abs(center.z) + extents.z > half.z;
+            fitsHeight &= center.y + extents.y <= room.LoadSize.y && center.y - extents.y >= (balanced ? -0.32f : -0.14f);
         }
-        return true;
+        overhang = fitsHeight && crossesRim;
+        return fitsHeight && !crossesRim;
     }
 
     private static float BoxExtent(Vector3 axis, BoxCollider box)
@@ -795,7 +829,7 @@ internal sealed partial class CargoLift : MonoBehaviour
             ExtractionKind.ConveyorChutes => room.DrawerShipmentDuration,
             _ => 7.4f
         };
-        var height = TimedHeight(delta, duration);
+        var height = room.HasFreightDeck ? AdvanceFreight(delta) : TimedHeight(delta, duration);
         liftHeight = height;
         room.Deck(height);
         room.Markers(1.1f);
@@ -806,7 +840,10 @@ internal sealed partial class CargoLift : MonoBehaviour
                 KillConveyorOccupants();
         }
         if (Kind == ExtractionKind.Gilded)
+        {
             room.UpdateGildedIntake(GildedStrength(), delta, authoritative: true);
+            CaptureGildedArrivals();
+        }
         for (var i = 0; i < committed.Count; i++)
         {
             var item = committed[i];
@@ -814,7 +851,8 @@ internal sealed partial class CargoLift : MonoBehaviour
             if (!physical || !physical.rb)
                 continue;
             physical.OverrideGrabDisable(2f);
-            physical.rb.position = room.CargoPosition(item.Position, height, item.Order);
+            if (!item.AtIntake)
+                physical.rb.position = room.CargoPosition(item.Position, height, item.Order);
         }
         MoveHeadCargo(height);
         if (height < LiftRoom.Travel)
@@ -829,6 +867,13 @@ internal sealed partial class CargoLift : MonoBehaviour
     }
 
     private float GildedStrength() => stage == Stage.Ascending ? 0.35f + 0.65f * Mathf.Clamp01(liftHeight / 0.49f) : 0f;
+
+    private float AdvanceFreight(float delta)
+    {
+        var motion = FreightMotion.For(Kind);
+        elapsed = Mathf.Min(elapsed + delta, motion.Duration);
+        return LiftRoom.Travel * motion.Progress(elapsed);
+    }
 
     private float TimedHeight(float delta, float duration)
     {
@@ -847,6 +892,8 @@ internal sealed partial class CargoLift : MonoBehaviour
         try
         {
             if (!SettleRevival(delta))
+                return;
+            if (shared && Kind == ExtractionKind.Gilded && !ReserveGildedIntake())
                 return;
             int credit;
             if (shared)
@@ -1069,13 +1116,14 @@ internal sealed partial class CargoLift : MonoBehaviour
     private readonly record struct Cargo(int Id, ValuableItem Item);
     private readonly record struct RemoteCargo(PhysGrabObject Physical, bool WasKinematic, bool DetectCollisions);
 
-    private sealed class Committed(Cargo cargo, Vector3 position, bool wasKinematic, bool detectCollisions, int order)
+    private sealed class Committed(Cargo cargo, Vector3 position, bool wasKinematic, bool detectCollisions, int order, bool atIntake = false)
     {
         internal Cargo Cargo { get; } = cargo;
         internal Vector3 Position { get; } = position;
         internal bool WasKinematic { get; } = wasKinematic;
         internal bool DetectCollisions { get; } = detectCollisions;
         internal int Order { get; } = order;
+        internal bool AtIntake { get; } = atIntake;
         internal bool Removed { get; set; }
     }
 }

@@ -33,10 +33,11 @@ internal sealed partial class LiftRoom
 
     internal static Vector2 ShaftFootprint(ExtractionKind kind) => kind switch
     {
+        ExtractionKind.Weighted => new Vector2(WeightedDeckWidth + 0.85f, WeightedDeckDepth + 0.80f),
         ExtractionKind.Balanced => new Vector2(10.25f, 9.10f),
         ExtractionKind.Gilded => new Vector2(8.40f, 6.70f),
         ExtractionKind.Expiring or ExtractionKind.ConveyorChutes => Vector2.zero,
-        _ => new Vector2(10.05f, 7.60f)
+        _ => new Vector2(FreightDeckWidth + 0.85f, FreightDeckDepth + 0.80f)
     };
 
     internal static float ShaftFrontPocket(ExtractionKind kind) =>

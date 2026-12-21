@@ -8,14 +8,16 @@ internal struct BalancedCrankDrive
     private const float FullSpeedLoadPerStrength = 12f;
     private const float MaximumLoadPerStrength = 24f;
     private const float EmptyUnwindStart = 55f;
-    private const float EmptyUnwindAcceleration = 205f;
-    private const float EmptyUnwindLimit = 310f;
+    private const float EmptyUnwindAcceleration = 425f;
+    private const float EmptyUnwindLimit = 860f;
     private const float MaximumWeightedMass = 40f;
 
     private float unwindSpeed;
+    internal float BottomImpactSpeed { get; private set; }
 
     internal float Advance(float height, float travel, float degreesPerUnit, float load, float strength, float seconds)
     {
+        BottomImpactSpeed = 0f;
         if (strength > 0f && load <= strength * MaximumLoadPerStrength)
         {
             unwindSpeed = 0f;
@@ -24,16 +26,21 @@ internal struct BalancedCrankDrive
             var speed = RaiseDegreesPerSecond * (1f - 0.5f * exertion);
             return MathF.Min(travel, height + speed * seconds / degreesPerUnit);
         }
+        if (height <= 0f)
+            return 0f;
 
         var weight = Math.Clamp(load, 0f, MaximumWeightedMass);
         var start = unwindSpeed > 0f ? unwindSpeed : EmptyUnwindStart + 0.8f * weight;
-        var limit = EmptyUnwindLimit + 2f * weight;
-        var change = (EmptyUnwindAcceleration + 3f * weight) * seconds;
+        var limit = EmptyUnwindLimit + 3f * weight;
+        var change = (EmptyUnwindAcceleration + 6f * weight) * seconds;
         unwindSpeed = start + Math.Clamp(limit - start, -change, change);
         var turn = (start + unwindSpeed) * 0.5f * seconds;
         var next = MathF.Max(0f, height - turn / degreesPerUnit);
         if (next == 0f)
+        {
+            BottomImpactSpeed = unwindSpeed / degreesPerUnit;
             unwindSpeed = 0f;
+        }
         return next;
     }
 }

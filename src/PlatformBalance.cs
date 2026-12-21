@@ -94,6 +94,26 @@ internal sealed class PlatformBalance : MonoBehaviour
 
     internal bool Supports(Rigidbody body) => supported.Contains(body);
 
+    internal void JoltCargo(float impactSpeed)
+    {
+        var severity = Mathf.InverseLerp(1.25f, 5.35f, impactSpeed);
+        if (severity <= 0f)
+            return;
+        var up = transform.parent.up;
+        foreach (var body in supported)
+        {
+            if (!body || body.isKinematic || !body.TryGetComponent<PhysGrabObject>(out var physical) ||
+                physical.grabbed || physical.grabbedLocal || physical.GetComponent<PlayerDeathHead>())
+                continue;
+
+            var offset = Vector3.ProjectOnPlane(body.worldCenterOfMass - transform.position, up);
+            var fallingSpeed = Mathf.Min(0f, Vector3.Dot(body.linearVelocity, up));
+            body.AddForce(up * (severity * 2.4f - fallingSpeed) + offset.normalized * (severity * 0.85f),
+                ForceMode.VelocityChange);
+            ValuableData.ApplyCradleImpact(physical, severity);
+        }
+    }
+
     private void MeasureLoad(out float mass, out Vector2 moment)
     {
         var center = transform.TransformPoint(Vector3.up * (size.y / 2f - 0.07f));

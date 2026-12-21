@@ -240,7 +240,7 @@ internal sealed partial class LiftRoom
     internal CrankInput AdvanceCrank(float height, float supportedMass, bool shared)
     {
         if (!crank || !crank.rb || !crank.spawned)
-            return new CrankInput(height, 0);
+            return new CrankInput(height, 0, 0f);
         var body = crank.rb;
         // The native beam registers input while the gearbox drives the wheel's physics pose.
         if (!body.isKinematic)
@@ -267,8 +267,10 @@ internal sealed partial class LiftRoom
         body.position = axle;
         body.rotation = rotation;
         body.transform.SetPositionAndRotation(axle, rotation);
-        return new CrankInput(next, next > height ? crankActor : 0);
+        return new CrankInput(next, next > height ? crankActor : 0, ShaftRise(crankDrive.BottomImpactSpeed));
     }
+
+    internal void JoltCradleCargo(float impactSpeed) => balance?.JoltCargo(impactSpeed);
 
     private void ReadCrankGrip(PhysGrabber? holder, bool shared, float delta, ref BalancedCrankPower power)
     {
@@ -295,5 +297,5 @@ internal sealed partial class LiftRoom
         internal int Tick;
     }
 
-    internal readonly record struct CrankInput(float Height, int Actor);
+    internal readonly record struct CrankInput(float Height, int Actor, float BottomImpactSpeed);
 }

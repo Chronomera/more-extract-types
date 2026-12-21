@@ -8,8 +8,10 @@ namespace MoreExtractTypes;
 internal sealed partial class LiftRoom : MonoBehaviour
 {
     internal const float RoomWidth = 15f;
-    internal const float DeckWidth = 9.2f;
-    internal const float DeckDepth = 6.8f;
+    internal const float FreightDeckWidth = 4f;
+    internal const float FreightDeckDepth = 3.75f;
+    private const float WeightedDeckWidth = 4.8f;
+    private const float WeightedDeckDepth = 4.3f;
     internal const float DeckZ = 2.45f;
     internal const float LoadHeight = 4.35f;
     // All machines use the original network progress range, including the horizontal tram and drawers.
@@ -38,7 +40,7 @@ internal sealed partial class LiftRoom : MonoBehaviour
     internal RoomSurfaces Surfaces { get; private set; } = null!;
 
     internal Transform LoadFrame => platform;
-    internal Vector3 LoadSize { get; private set; } = new(DeckWidth, LoadHeight, DeckDepth);
+    internal Vector3 LoadSize { get; private set; }
     internal bool HasFreightDeck => freightDeck;
 
     internal static LiftRoom Build(GameObject room, TileLook look, ExtractionKind kind,
@@ -57,13 +59,16 @@ internal sealed partial class LiftRoom : MonoBehaviour
         var balanced = kind == ExtractionKind.Balanced;
         var gilded = kind == ExtractionKind.Gilded;
         var tram = kind == ExtractionKind.Expiring;
-        if (tram)
-            LoadSize = new Vector3(3.40f, 2.48f, 3.16f);
         var chutes = kind == ExtractionKind.ConveyorChutes;
-        if (balanced)
-            LoadSize = new Vector3(6.2f, LoadHeight, 5.2f);
-        else if (gilded)
-            LoadSize = new Vector3(6.15f, LoadHeight, 4.35f);
+        LoadSize = kind switch
+        {
+            ExtractionKind.Weighted => new(WeightedDeckWidth, LoadHeight, WeightedDeckDepth),
+            ExtractionKind.Expiring => new(3.40f, TramClearanceHeight, 3.16f),
+            ExtractionKind.Balanced => new(6.2f, LoadHeight, 5.2f),
+            ExtractionKind.Gilded => new(6.15f, LoadHeight, 4.35f),
+            ExtractionKind.ConveyorChutes => new(9.2f, LoadHeight, 6.8f),
+            _ => new(FreightDeckWidth, LoadHeight, FreightDeckDepth)
+        };
         machinery = weighted ? transform : Node(transform, "Extraction machinery", Vector3.zero);
 
         var wallFallback = Material(look.Wall);
@@ -136,6 +141,10 @@ internal sealed partial class LiftRoom : MonoBehaviour
             deck.GetComponent<Renderer>().enabled = false;
         else
             SafeLoadArea(platform, LoadSize, 0f);
+        if (freightDeck)
+            BuildFreightLoadingBay(kind, metal, dark, paint);
+        if (freightDeck || balanced)
+            BuildLoadBoundary();
         if (tram)
             BuildBaggageTram(shared, trim, dark, lens);
         if (balanced)
@@ -167,17 +176,16 @@ internal sealed partial class LiftRoom : MonoBehaviour
     private void FinishRoom(TileLook look, ExtractionKind kind, bool allowManualActivation, bool connectToMap,
         Material trim, Material accent, Material dark, Material paint, Material lens)
     {
-        var weighted = kind == ExtractionKind.Weighted;
         var belt = kind == ExtractionKind.ConveyorChutes;
         var tram = kind == ExtractionKind.Expiring;
-        var markerX = weighted ? 5.2f : belt ? 4.52f : tram ? 6.22f : LoadSize.x * 0.5f + 0.6f;
+        var markerX = belt ? 4.52f : tram ? 6.22f : LoadSize.x * 0.5f + 0.6f;
         var markerZ = belt ? DrawerSlotZ - 0.46f : tram ? DeckZ - 2.04f : DeckZ - LoadSize.z * 0.5f;
         if (kind == ExtractionKind.Balanced)
             markerZ -= CradleLoadingGap + 0.26f;
         foreach (var side in new[] { -1, 1 })
         {
             var x = side * (LoadSize.x * 0.5f - 0.42f);
-            foreach (var end in belt || tram ? Array.Empty<int>() : new[] { -1, 1 })
+            foreach (var end in kind == ExtractionKind.Gilded ? new[] { -1, 1 } : Array.Empty<int>())
             {
                 var z = end * (LoadSize.z * 0.5f - 0.22f);
                 Box(platform, "Load corner marking", new(x, 0.006f, z), new(0.68f, 0.01f, 0.09f), paint, false);
@@ -224,7 +232,7 @@ internal sealed partial class LiftRoom : MonoBehaviour
         var weighted = kind == ExtractionKind.Weighted;
         var tram = kind == ExtractionKind.Expiring;
         var chutes = kind == ExtractionKind.ConveyorChutes;
-        var position = new Vector3(Mathf.Min(3.35f, LoadSize.x * 0.5f + 0.55f), 2.05f,
+        var position = new Vector3(freightDeck ? LoadSize.x * 0.5f + 1.12f : Mathf.Min(3.35f, LoadSize.x * 0.5f + 0.55f), 2.05f,
             DeckZ - LoadSize.z * 0.5f - 0.82f);
         if (kind == ExtractionKind.Balanced)
             position.z -= CradleLoadingGap;
@@ -235,10 +243,18 @@ internal sealed partial class LiftRoom : MonoBehaviour
         var housing = Node(machinery, weighted ? "Platform mass meter" : "Extraction terminal", position);
         // The text faces local -Z. Aim that face down the center of the loading approach.
         housing.localRotation = Quaternion.Euler(tram || chutes ? -6f : 0f, Mathf.Atan2(position.x, position.z + 5.8f) * Mathf.Rad2Deg, 0f);
-        var housingWidth = weighted || chutes ? 2.9f : 3.3f;
+        var housingWidth = freightDeck ? 1.85f : chutes ? 2.9f : 3.3f;
         var housingHeight = chutes ? 0.64f : weighted ? 1f : 1.46f;
-        Box(housing, "Readout housing", Vector3.zero, new(housingWidth, housingHeight, 0.32f), surround, false);
+        var caseMaterial = freightDeck ? WornMetal(new Color32(80, 75, 63, 255)) : surround;
+        Box(housing, "Readout housing", Vector3.zero, new(housingWidth, housingHeight, 0.32f), caseMaterial, false);
         Box(housing, "Black meter glass", new(0, 0, -0.172f), new(housingWidth - 0.15f, housingHeight - 0.16f, 0.05f), glass, false);
+        if (freightDeck)
+        {
+            foreach (var side in new[] { -1, 1 })
+            foreach (var end in new[] { -1, 1 })
+                HingeBar(housing, "Bezel fastener", new(side * (housingWidth * 0.5f - 0.04f),
+                    end * (housingHeight * 0.5f - 0.045f), -0.164f), Vector3.forward, 0.023f, 0.035f, paint);
+        }
         Box(housing, "Meter corner stripe", new(housingWidth / 2f - 0.20f, -housingHeight / 2f + 0.052f, -0.171f),
             new(0.24f, 0.062f, 0.023f), paint, false);
         if (tram)
@@ -258,7 +274,7 @@ internal sealed partial class LiftRoom : MonoBehaviour
         Lamp(new(0f, 0.57f, -0.58f), new Color(0.9f, 0.85f, 0.71f), 2.1f, housing).intensity = 0.32f;
         if (weighted)
         {
-            var symbol = Node(housing, "Crate pictogram", new(-1.10f, 0, -0.208f));
+            var symbol = Node(housing, "Crate pictogram", new(-housingWidth * 0.5f + 0.24f, 0, -0.208f));
             var ink = Material(new Color32(184, 216, 62, 255), true);
             foreach (var side in new[] { -1, 1 })
             {
@@ -270,9 +286,9 @@ internal sealed partial class LiftRoom : MonoBehaviour
         }
 
         readout = Text(housing, "Live load", new(weighted ? 0.19f : 0f, 0f, -0.21f),
-            chutes ? new Vector2(2.62f, 0.53f) : weighted ? new Vector2(2.35f, 0.78f) : new Vector2(2.98f, 1.20f),
+            chutes ? new Vector2(2.62f, 0.53f) : new Vector2(housingWidth - (weighted ? 0.49f : 0.32f), weighted ? 0.78f : 1.20f),
             weighted ? 3.2f : 3.1f);
-        if (!weighted)
+        if (!weighted || freightDeck)
         {
             readout.enableAutoSizing = true;
             readout.fontSizeMin = chutes ? 0.9f : 1.65f;
@@ -385,7 +401,7 @@ internal sealed partial class LiftRoom : MonoBehaviour
             platform.localPosition = new Vector3(0f, rise, DeckZ);
         // Discharge clears the deck so an upper-shaft casualty can fall back into the room.
         deckCollider.enabled = balance || height < Travel;
-        foreach (var side in cageSides)
+        foreach (var side in cargoGuards)
             side.enabled = height == 0f;
         MoveFreightChains(rise);
         MovePneumaticLift(rise);

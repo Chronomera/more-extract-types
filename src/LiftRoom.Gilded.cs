@@ -31,6 +31,7 @@ internal sealed partial class LiftRoom
     private readonly List<LineRenderer> gildedAirStreaks = new();
     private readonly HashSet<Rigidbody> gildedPlayerBodies = new();
     private readonly HashSet<Rigidbody> gildedPulledBodies = new();
+    private readonly List<PhysGrabObject> gildedArrivals = new();
     private Collider[] gildedHits = new Collider[80];
     private Light? gildedThroatLight;
     private Light[] gildedShaftLights = [];
@@ -38,6 +39,7 @@ internal sealed partial class LiftRoom
     private float gildedAscentTime;
 
     internal float GildedIntakeStrength { get; private set; }
+    internal IReadOnlyList<PhysGrabObject> GildedArrivals => gildedArrivals;
 
     private void BuildGildedIntake()
     {
@@ -72,6 +74,7 @@ internal sealed partial class LiftRoom
 
     internal void UpdateGildedIntake(float strength, float delta, bool authoritative)
     {
+        gildedArrivals.Clear();
         if (!gildedThroatLight)
             return;
 
@@ -163,6 +166,11 @@ internal sealed partial class LiftRoom
                 body.GetComponentInParent<PlayerAvatar>() || body.GetComponentInParent<PlayerTumble>() ||
                 !TryGildedFlow(body.worldCenterOfMass, player: false, out var flow))
                 continue;
+            // The intake sits at the same height the original deck shipment reaches.
+            if (machinery.InverseTransformPoint(body.worldCenterOfMass).y >= GildedRise &&
+                Vector3.Dot(body.linearVelocity, machinery.up) > 0f &&
+                body.TryGetComponent<PhysGrabObject>(out var physical))
+                gildedArrivals.Add(physical);
             ApplyGildedFlow(body, flow);
         }
     }

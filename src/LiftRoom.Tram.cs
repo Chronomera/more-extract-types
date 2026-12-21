@@ -16,6 +16,7 @@ internal sealed partial class LiftRoom
     private const float CarSpacing = 4.24f;
     private const int CarCount = 3;
     private const float TramDeckHeight = 0.065f;
+    private const float TramClearanceHeight = 2.82f;
     internal const int SoloCarriage = 1;
 
     internal int TramCarCount => tramCars.Count;
@@ -65,7 +66,7 @@ internal sealed partial class LiftRoom
                 Box(frame, "Marker light", new(side * (width / 2f - 0.23f), 2.51f, front - 0.12f), new(0.19f, 0.17f, 0.08f), side > 0 ? red : lens, false);
             }
             Lamp(new(0, 2.45f, 0.23f), new Color(1f, 0.81f, 0.58f), 5.2f, frame).intensity = 1.8f;
-            var safety = SafeLoadArea(frame, new Vector3(interiorWidth, LoadSize.y, LoadSize.z), TramDeckHeight);
+            var safety = SafeLoadArea(frame, new Vector3(interiorWidth, LoadSize.y - TramDeckHeight, LoadSize.z), TramDeckHeight);
             safety.enabled = active;
             tramCars.Add(new TramCar(frame, doors, ownership, safety, width) { Active = active });
         }
@@ -128,7 +129,7 @@ internal sealed partial class LiftRoom
             tramPassengersCaptured = true;
             var boarding = tramCars.Where(car => car.Active)
                 .Select(car => new BaggagePassengerEjection.Carriage(car.Frame,
-                    new Vector3(car.Safety.size.x, 2.82f, LoadSize.z), (car.Width + 0.06f) * 0.5f)).ToArray();
+                    new Vector3(car.Safety.size.x, TramClearanceHeight, LoadSize.z), (car.Width + 0.06f) * 0.5f)).ToArray();
             passengers!.Begin(boarding);
         }
         tramRoot!.localPosition = new Vector3(move, 0, DeckZ);

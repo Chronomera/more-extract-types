@@ -8,7 +8,8 @@ internal sealed partial class LiftRoom
     private const int RecordedSampleRate = 24_000;
     private const float AlarmPeak = 0.78f;
     private const float AlarmGain = 0.94f;
-    internal const float WeightedWarningSeconds = 3f;
+    private const float StockWarningCadence = 1f;
+    internal const float FreightWarningSeconds = 3f;
     private AudioClip[] crankRatchet = [];
     private AudioClip[] crankChain = [];
     private int crankTooth;
@@ -24,7 +25,7 @@ internal sealed partial class LiftRoom
     private float warningCadence;
     private bool warningActive;
     private bool useStockAlarm;
-    private int stockWarningBeat;
+    private int lastWarningBeat;
     private AudioSource? controlAudio;
     private AudioClip? buttonClick;
     private AudioClip? relay;
@@ -145,12 +146,12 @@ internal sealed partial class LiftRoom
         engagement.clip = warning;
     }
 
-    // Three strikes identify the warning. Each machine has its own horn, enclosure and cadence.
+    // These horns cover rooms where the game cannot supply the stock warning.
     private static AlarmTone WarningTone(ExtractionKind kind) => kind switch
     {
-        ExtractionKind.Quantity => new(351f, -0.09f, 0.378f, 0.277f, 0.23f, 0.36f, 0.17f, 0.88f),
-        ExtractionKind.ValuePrecision => new(416f, 0.17f, 0.366f, 0.254f, 0.14f, 0.13f, 0.37f, 1.08f),
-        ExtractionKind.WeightPrecision => new(236f, -0.07f, 0.430f, 0.310f, 0.40f, 0.17f, 0.38f, 0.94f),
+        ExtractionKind.Quantity => new(351f, -0.09f, 1f, 0.277f, 0.23f, 0.36f, 0.17f, 0.88f),
+        ExtractionKind.ValuePrecision => new(416f, 0.17f, 1f, 0.254f, 0.14f, 0.13f, 0.37f, 1.08f),
+        ExtractionKind.WeightPrecision => new(236f, -0.07f, 1f, 0.310f, 0.40f, 0.17f, 0.38f, 0.94f),
         ExtractionKind.Gilded => new(271f, 0.09f, 0.411f, 0.322f, 0.40f, 0.20f, 0.23f, 1.11f),
         ExtractionKind.ConveyorChutes => new(379f, -0.12f, 0.315f, 0.230f, 0.18f, 0.24f, 0.31f, 0.91f),
         ExtractionKind.Balanced => new(302f, -0.17f, 0.356f, 0.283f, 0.30f, 0.12f, 0.43f, 0.84f),
@@ -232,23 +233,29 @@ internal sealed partial class LiftRoom
 
     internal void BeginWarning() => BeginWarningAt(0f);
 
+    private bool UsesStockCountdown => freightDeck || roomKind == ExtractionKind.Expiring;
+
     internal void BeginWarningAt(float elapsed)
     {
         if (warningActive)
             return;
         var weighted = roomKind == ExtractionKind.Weighted;
-        warningDuration = weighted ? WeightedWarningSeconds : alarm.clip.length;
+        warningDuration = freightDeck ? FreightWarningSeconds : alarm.clip.length;
         if (elapsed >= warningDuration)
             return;
         warningStart = Time.timeAsDouble - elapsed;
         warningActive = true;
-        useStockAlarm = weighted && PrepareStockWarning();
-        var beat = Mathf.FloorToInt(elapsed);
-        stockWarningBeat = elapsed - beat < 0.18f ? beat - 1 : beat;
+        useStockAlarm = PrepareStockWarning();
+        if (useStockAlarm)
+            warningDuration = UsesStockCountdown ? FreightWarningSeconds : stockWarning!.Sounds.Max(clip => clip.length);
+        var beat = Mathf.FloorToInt(elapsed / StockWarningCadence);
+        lastWarningBeat = elapsed - beat * StockWarningCadence < 0.18f ? beat - 1 : beat;
         if (!useStockAlarm)
             PlayWarningHorn(elapsed);
-        if (!weighted && elapsed < 0.18f)
+        if (!freightDeck && elapsed < 0.18f)
             engagement.PlayDelayed(Mathf.Max(0f, 0.08f - elapsed));
+        else if (freightDeck && !weighted && elapsed < 0.18f)
+            PlayCalibration();
         UpdateWarningAudio();
     }
 
@@ -271,18 +278,22 @@ internal sealed partial class LiftRoom
             return;
         }
 
-        SetWarningFixtures(elapsed % warningCadence);
-        if (!useStockAlarm)
+        SetWarningFixtures(useStockAlarm && !UsesStockCountdown
+            ? elapsed : elapsed % (useStockAlarm ? StockWarningCadence : warningCadence));
+        if (!useStockAlarm && !freightDeck)
             return;
-        var beat = Mathf.FloorToInt(elapsed);
-        if (beat <= stockWarningBeat)
+        var beat = Mathf.FloorToInt(elapsed / StockWarningCadence);
+        if (beat <= lastWarningBeat || useStockAlarm && !UsesStockCountdown && beat > 0)
             return;
-        stockWarningBeat = beat;
-        if (!PlayStockWarning(alarm.transform.position) && beat == 0)
+        lastWarningBeat = beat;
+        if (useStockAlarm && !PlayStockWarning(alarm.transform.position))
         {
             useStockAlarm = false;
+            warningDuration = freightDeck ? FreightWarningSeconds : alarm.clip.length;
             PlayWarningHorn(elapsed);
         }
+        if (freightDeck && roomKind != ExtractionKind.Weighted && latch)
+            effects.PlayOneShot(latch, 0.65f);
     }
 
     internal void EndWarning()
@@ -295,10 +306,18 @@ internal sealed partial class LiftRoom
         SetWarningFixtures(-1f);
     }
 
-    internal void BeginWeightedMotion()
+    internal void BeginFreightMotion()
     {
         EndWarning();
         engagement.Play();
+        var strength = roomKind switch
+        {
+            ExtractionKind.Quantity => 9f,
+            ExtractionKind.Weighted => 7.5f,
+            ExtractionKind.WeightPrecision => 6.8f,
+            _ => 5.2f
+        };
+        ShakeLoadingBay(strength);
     }
 
     internal void CancelWarning()
@@ -313,6 +332,18 @@ internal sealed partial class LiftRoom
     {
         if (arrival)
             effects.PlayOneShot(arrival);
+        if (freightDeck)
+            ShakeLoadingBay(roomKind == ExtractionKind.WeightPrecision ? 8.2f : 5.5f);
+    }
+
+    private void ShakeLoadingBay(float strength)
+    {
+        if (!GameDirector.instance || !GameDirector.instance.CameraImpact)
+            return;
+        var position = machinery.TransformPoint(new Vector3(0f, 0.25f, DeckZ));
+        GameDirector.instance.CameraImpact.ShakeDistance(strength, 2.6f, 9f, position, 0.11f);
+        if (GameDirector.instance.CameraShake)
+            GameDirector.instance.CameraShake.ShakeDistance(strength * 0.55f, 2.6f, 9f, position, 0.24f);
     }
 
     internal void LockHatch()
@@ -386,7 +417,10 @@ internal sealed partial class LiftRoom
         if (height <= 0f)
         {
             if (crankAboveBottom)
+            {
                 motor.PlayOneShot(warning);
+                ShakeLoadingBay(7.2f);
+            }
             crankAboveBottom = false;
             crankTooth = 0;
             return;

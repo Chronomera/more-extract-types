@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.6.0
+
+- Sized Quantity and the two Precision lifts close to the stock chute and gave Weighted a roomier tray. The freight lifts have grated loading thresholds, red cargo boundaries, three warning beats, and distinct ascent speeds.
+- All eight bonus extractors use the stock R.E.P.O. extraction alarm alongside their own machinery sounds.
+- Gilded also collects valuables in good condition that reach the intake after the shaft starts pulling. Loose cargo that falls short when suction ends drops back through the iris.
+- The tram counts stacked cargo up to the carriage's clear ceiling height.
+- The four freight lifts and Balanced can destroy cargo that crosses the marked boundary when a qualifying shipment starts. Cargo outside the machine's reach remains safe.
+- Balanced accelerates faster on release. A hard bottom stop jolts loose cargo and briefly lifts drop protection for one small impact.
+
 ## 1.5.1
 
 - Weighted plays the stock R.E.P.O. extraction alarm and pulses nearby red warning fixtures for three seconds before ascent. Withdrawing the qualifying load cancels the warning and resets the lights. The other bonus extractors pair local warning fixtures with their own cues.

@@ -73,11 +73,11 @@ internal static class BalancedCrankChecks
         power.Add(1f, 2);
         Require(power.Actor == 2, "Simultaneous input without a continuing driver must pick the lowest actor number.");
 
-        var emptyReturn = MeasureUnwind(0f, 310f);
-        var lightReturn = MeasureUnwind(12f, 334f);
-        var heavyReturn = MeasureUnwind(48f, 390f);
-        Require(emptyReturn.FirstTenth < 1.4f && emptyReturn.FullTime < FullTravel / 216f,
-            "An empty cradle must clear the first tenth quickly and return faster than a powered full trip.");
+        var emptyReturn = MeasureUnwind(0f, 860f);
+        var lightReturn = MeasureUnwind(12f, 896f);
+        var heavyReturn = MeasureUnwind(48f, 980f);
+        Require(emptyReturn.FirstTenth is > 0.65f and < 1.1f && emptyReturn.FullTime < 3.3f,
+            "An empty cradle must ease into the fall before reaching the bottom in a little over three seconds.");
         Require(lightReturn.FullTime < emptyReturn.FullTime && heavyReturn.FullTime < lightReturn.FullTime,
             "Higher loads must accelerate the unwind within its bounded speed.");
         Console.WriteLine($"Balanced crank checks passed for {strokes} stroke combinations, sampled and shared input, and strength.");
@@ -111,7 +111,8 @@ internal static class BalancedCrankChecks
             if (firstTenth == 0f && angle <= FullTravel * 0.9f)
                 firstTenth = tick * Tick;
         }
-        Require(angle == 0f && drive.Advance(angle, FullTravel, 1f, load, 0f, Tick) == 0f,
+        Require(angle == 0f && drive.BottomImpactSpeed > 800f, "The stop must report the speed before the final tick clamps to the bottom.");
+        Require(drive.Advance(angle, FullTravel, 1f, load, 0f, Tick) == 0f && drive.BottomImpactSpeed == 0f,
             "The cradle must stop exactly at the bottom and stay stopped.");
         Near(peak, limit, "The loaded unwind must reach its capped speed");
 

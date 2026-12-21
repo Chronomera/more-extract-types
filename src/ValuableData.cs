@@ -15,6 +15,13 @@ internal static class ValuableData
         AccessTools.FieldRefAccess<ValuableObject, bool>("dollarValueSet");
     private static readonly AccessTools.FieldRef<PhysGrabObject, bool> Dead =
         AccessTools.FieldRefAccess<PhysGrabObject, bool>("dead");
+    private static readonly AccessTools.FieldRef<PhysGrabObjectImpactDetector, float> SafeAreaTimer =
+        AccessTools.FieldRefAccess<PhysGrabObjectImpactDetector, float>("timerInSafeArea");
+    private static readonly AccessTools.FieldRef<PhysGrabObjectImpactDetector, int> LightBreakLevel =
+        AccessTools.FieldRefAccess<PhysGrabObjectImpactDetector, int>("breakLevelLight");
+    private static readonly Action<PhysGrabObjectImpactDetector, float, Vector3, int, bool> Break =
+        AccessTools.MethodDelegate<Action<PhysGrabObjectImpactDetector, float, Vector3, int, bool>>(
+            AccessTools.DeclaredMethod(typeof(PhysGrabObjectImpactDetector), "Break"));
 
     internal static bool TryRead(PhysGrabObject physical, out ValuableItem item)
     {
@@ -30,6 +37,31 @@ internal static class ValuableData
         var condition = float.IsFinite(original) && original > 0f ? Mathf.Clamp01(value / original) : -1f;
         item = new(physical, valuable, mass, Mathf.FloorToInt(value), condition);
         return true;
+    }
+
+    internal static void ApplyCradleImpact(PhysGrabObject physical, float severity)
+    {
+        if (!TryRead(physical, out var item) || item.Condition <= 0.15f ||
+            !physical.TryGetComponent<PhysGrabObjectImpactDetector>(out var detector))
+            return;
+        var original = OriginalValue(item.Valuable);
+        // The native break path destroys valuables below 15% of original value.
+        var damage = Mathf.Floor(Mathf.Min(original * 0.03f * severity, item.Dollars - original * 0.151f));
+        if (damage <= 0f)
+            return;
+
+        // Suspend the cradle protection for this one impact, then restore it before physics resumes.
+        var safety = SafeAreaTimer(detector);
+        try
+        {
+            SafeAreaTimer(detector) = 0f;
+            Break(detector, damage, physical.rb.worldCenterOfMass, LightBreakLevel(detector), false);
+        }
+        finally
+        {
+            if (detector)
+                SafeAreaTimer(detector) = safety;
+        }
     }
 }
 

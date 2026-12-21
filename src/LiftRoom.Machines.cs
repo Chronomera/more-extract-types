@@ -10,9 +10,10 @@ internal sealed partial class LiftRoom
     private readonly List<Transform> freightDrums = new();
     private readonly List<Piston> pistons = new();
     private readonly List<Transform> precisionWeights = new();
-    private readonly List<BoxCollider> cageSides = new();
+    private readonly List<BoxCollider> cargoGuards = new();
     private readonly List<IrisBlade> iris = new();
     private readonly List<CradleRope> cradleRopes = new();
+    private Texture2D mechanismWear = null!;
     private Transform? sightFluid;
     private Transform? sightLower;
     private Transform? sightUpper;
@@ -27,11 +28,19 @@ internal sealed partial class LiftRoom
     {
         var slabs = SurfaceGrain("Room concrete", plated: false);
         var plate = SurfaceGrain("Worn traction plate", plated: true);
+        mechanismWear = slabs;
         roomTextures.Add(slabs);
         roomTextures.Add(plate);
         ApplyTexture(wall, slabs, Vector2.one);
         ApplyTexture(floor, slabs, Vector2.one);
         ApplyTexture(deck, plate, new Vector2(4f, 3f));
+    }
+
+    private Material WornMetal(Color32 tint)
+    {
+        var material = Material(tint);
+        ApplyTexture(material, mechanismWear, Vector2.one);
+        return material;
     }
 
     private static void ApplyTexture(Material material, Texture2D texture, Vector2 repeats)
@@ -76,13 +85,13 @@ internal sealed partial class LiftRoom
 
     private void BuildChainFreight(Material frame, Material iron, Material paint)
     {
-        var steel = Material(new Color32(131, 133, 132, 255));
+        var steel = WornMetal(new Color32(123, 123, 114, 255));
         var linkMesh = RingMesh("Freight chain link", 0.105f, 0.21f, 0.041f);
         foreach (var side in new[] { -1, 1 })
         foreach (var end in new[] { -1, 1 })
         {
-            var x = side * (DeckWidth / 2f + 0.22f);
-            var z = end * (DeckDepth / 2f - 0.42f);
+            var x = side * (LoadSize.x / 2f + 0.22f);
+            var z = end * (LoadSize.z / 2f - 0.42f);
             Box(platform, "Deck hoist bracket", new(x - side * 0.11f, 0.14f, z), new(0.48f, 0.28f, 0.56f), paint, false);
             Box(platform, "Chain anchor pin", new(x, 0.32f, z), new(0.18f, 0.15f, 0.23f), steel, false);
             Box(machinery, "Chain drive bearing seat", new(x + side * 0.27f, ChainDrumY, DeckZ + z), new(0.24f, 0.77f, 0.84f), frame, false);
@@ -107,8 +116,8 @@ internal sealed partial class LiftRoom
 
         for (var i = 1; i < 14; i++)
         {
-            var z = -DeckDepth / 2f + i * DeckDepth / 14f;
-            Box(platform, "Freight deck seam", new(0, 0.002f, z), new(DeckWidth - 0.22f, 0.008f, 0.024f), iron, false);
+            var z = -LoadSize.z / 2f + i * LoadSize.z / 14f;
+            Box(platform, "Freight deck seam", new(0, 0.002f, z), new(LoadSize.x - 0.22f, 0.008f, 0.024f), iron, false);
         }
         MoveFreightChains(0f);
     }
@@ -131,11 +140,12 @@ internal sealed partial class LiftRoom
 
     private void BuildPneumaticLift()
     {
-        var enamel = Material(new Color32(40, 110, 117, 255));
-        var alloy = Material(new Color32(149, 174, 178, 255));
-        var gasket = Material(new Color32(33, 44, 49, 255));
+        var enamel = WornMetal(new Color32(54, 88, 88, 255));
+        var alloy = WornMetal(new Color32(145, 154, 152, 255));
+        var gasket = WornMetal(new Color32(49, 48, 42, 255));
         var pressure = Material(new Color32(84, 181, 184, 255), true);
-        Box(platform, "Pneumatic face beam", new(0, 0.12f, -LoadSize.z / 2f + 0.12f), new(LoadSize.x, 0.24f, 0.23f), enamel, false);
+        Box(platform, "Pneumatic face beam", new(0, -0.14f, -LoadSize.z / 2f + 0.14f),
+            new(LoadSize.x - 0.12f, 0.23f, 0.22f), enamel, false);
         foreach (var side in new[] { -1, 1 })
         {
             var x = side * (LoadSize.x / 2f + 0.21f);
@@ -153,7 +163,10 @@ internal sealed partial class LiftRoom
 
             var supply = x + side * 0.64f;
             Cylinder(machinery, "Compressed air receiver", new(supply, 1.38f, z - 0.55f), new(0.55f, 2.35f, 0.55f), enamel);
-            Cylinder(machinery, "Pressure receiver gauge", new(supply, 2.28f, z - 0.86f), new(0.24f, 0.12f, 0.24f), pressure)
+            foreach (var bandHeight in new[] { 0.43f, 1.98f })
+                Cylinder(machinery, "Receiver clamp", new(supply, bandHeight, z - 0.55f), new(0.59f, 0.098f, 0.59f), gasket);
+            HingeBar(machinery, "Pressure gauge bezel", new(supply, 2.28f, z - 0.85f), Vector3.forward, 0.13f, 0.30f, alloy);
+            Cylinder(machinery, "Pressure receiver gauge", new(supply, 2.28f, z - 0.925f), new(0.22f, 0.028f, 0.22f), pressure)
                 .localRotation = Quaternion.Euler(90f, 0f, 0f);
             Cylinder(machinery, "Air supply pipe", new(supply, 3.71f, z - 0.55f), new(0.12f, 2.43f, 0.12f), gasket);
             Lamp(new(supply, 2.53f, z - 1f), new Color(0.40f, 0.83f, 0.93f), 4.8f, machinery).intensity = 1.1f;
@@ -184,15 +197,15 @@ internal sealed partial class LiftRoom
 
     private void BuildFreightCage()
     {
-        var frame = Material(new Color32(55, 113, 129, 255));
-        var bars = Material(new Color32(123, 152, 151, 255));
-        var latch = Material(new Color32(222, 156, 48, 255));
+        var frame = WornMetal(new Color32(55, 86, 93, 255));
+        var bars = WornMetal(new Color32(137, 143, 134, 255));
+        var latch = WornMetal(new Color32(184, 128, 46, 255));
         var x = LoadSize.x / 2f + 0.07f;
         var end = LoadSize.z / 2f;
         // Keep the front entirely open. Side and rear panels sit just outside the usable footprint.
         foreach (var side in new[] { -1, 1 })
         {
-            CageContainment(new Vector3(side * x, 2.08f, 0), new Vector3(0.10f, 4.16f, LoadSize.z));
+            AddCargoGuard(new Vector3(side * x, 2.08f, 0), new Vector3(0.10f, 4.16f, LoadSize.z));
             foreach (var z in new[] { -end + 0.15f, end + 0.06f })
                 Box(platform, "Freight cage upright", new(side * x, 2.16f, z), new(0.15f, 4.32f, 0.17f), frame, false);
             for (var i = 1; i <= 10; i++)
@@ -209,14 +222,14 @@ internal sealed partial class LiftRoom
                 new(0.07f, 4.26f, 0.07f), bars, false);
         Box(platform, "Cage front crossbar", new(0, 4.46f, -end + 0.12f), new(x * 2f, 0.20f, 0.2f), frame, false);
         Box(platform, "Cage rear crossbar", new(0, 4.36f, end + 0.065f), new(x * 2f, 0.2f, 0.15f), frame, false);
-        CageContainment(new Vector3(0, 2.10f, end + 0.065f), new Vector3(x * 2f, 4.20f, 0.10f));
+        AddCargoGuard(new Vector3(0, 2.10f, end + 0.065f), new Vector3(x * 2f, 4.20f, 0.10f));
     }
 
-    private void CageContainment(Vector3 local, Vector3 size)
+    private void AddCargoGuard(Vector3 local, Vector3 size)
     {
-        var solid = Node(platform, "Cage cargo guard", local).gameObject.AddComponent<BoxCollider>();
+        var solid = Node(platform, "Cargo guard", local).gameObject.AddComponent<BoxCollider>();
         solid.size = size;
-        cageSides.Add(solid);
+        cargoGuards.Add(solid);
     }
 
     private void BuildPrecisionDrive(ExtractionKind kind)
@@ -389,8 +402,8 @@ internal sealed partial class LiftRoom
 
     private void BuildSightGlass()
     {
-        var frame = Material(new Color32(47, 83, 94, 255));
-        var bands = Material(new Color32(180, 149, 83, 255));
+        var frame = WornMetal(new Color32(57, 76, 79, 255));
+        var bands = WornMetal(new Color32(161, 130, 73, 255));
         var liquid = Material(new Color32(56, 195, 161, 255), true);
         var glass = Material(new Color(0.55f, 0.83f, 0.87f, 0.19f));
         if (glass.HasProperty("_Mode"))
@@ -411,7 +424,8 @@ internal sealed partial class LiftRoom
                 glass.SetInt("_ZWrite", 0);
             glass.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
         }
-        var meter = Node(machinery, "Value precision sight glass", new(-3.48f, 0, DeckZ - LoadSize.z / 2f - 0.73f));
+        var meter = Node(machinery, "Value precision sight glass",
+            new(-LoadSize.x * 0.5f - 0.9f, 0, DeckZ - LoadSize.z / 2f - 0.73f));
         meter.localRotation = Quaternion.Euler(0f, -27f, 0f);
         Box(meter, "Sight glass base", new(0, 0.14f, 0.08f), new(1.14f, 0.28f, 0.93f), frame);
         Box(meter, "Meter back spine", new(0, 2.12f, 0.45f), new(0.66f, 3.68f, 0.21f), frame, false);

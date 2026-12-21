@@ -31,6 +31,27 @@ ExtractionChecks.Run();
 BalancedCrankChecks.Run();
 ConveyorPacingChecks.Run();
 
+var freightKinds = new[] { ExtractionKind.Quantity, ExtractionKind.ValuePrecision, ExtractionKind.WeightPrecision, ExtractionKind.Weighted };
+var lastDuration = 0f;
+foreach (var kind in freightKinds)
+{
+    var motion = FreightMotion.For(kind);
+    if (motion.Duration <= lastDuration)
+        throw new Exception("Each freight mechanism must retain its own ascent time, with the piston fastest.");
+    Expect(motion.Progress(0f), 0f);
+    Expect(motion.Progress(motion.Duration), 1f);
+    var previous = 0f;
+    for (var sample = 1; sample < 100; sample++)
+    {
+        var progress = motion.Progress(motion.Duration * sample / 100f);
+        if (progress <= previous || progress >= 1f)
+            throw new Exception($"{kind} must travel continuously within its payout endpoint.");
+        previous = progress;
+    }
+    lastDuration = motion.Duration;
+}
+Console.WriteLine("Freight motion checks passed for launch order, monotonic travel, and exact stops.");
+
 static bool IsOccupied(bool tile) => tile;
 
 static void Expect<T>(T actual, T expected)

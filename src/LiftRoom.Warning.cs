@@ -6,6 +6,7 @@ namespace MoreExtractTypes;
 
 internal sealed partial class LiftRoom
 {
+    private const string StockExtractionModule = "level/arctic/modules/module - arctic - e - 1 - bath extract";
     private static readonly AccessTools.FieldRef<ExtractionPoint, Sound> NativeAlarm =
         AccessTools.FieldRefAccess<ExtractionPoint, Sound>("soundAlarm");
     private static readonly Color WarningRed = new(1f, 0.055f, 0.032f);
@@ -52,21 +53,29 @@ internal sealed partial class LiftRoom
             return false;
         foreach (var point in FindObjectsByType<ExtractionPoint>(FindObjectsInactive.Include, FindObjectsSortMode.None))
         {
-            if (!point || point.gameObject.scene != gameObject.scene ||
-                NativeAlarm(point) is not { Sounds: { Length: > 0 } } source || !source.Sounds.All(clip => clip))
-                continue;
-
-            // Reuse the installed alarm's runtime clip references through Sound.Play. Give each optional room its own voices.
-            var playback = new Sound();
-            Sound.CopySound(source, playback);
-            playback.Source = null!;
-            playback.FalloffMultiplier = source.FalloffMultiplier;
-            playback.OffscreenVolume = source.OffscreenVolume;
-            playback.OffscreenFalloff = source.OffscreenFalloff;
-            stockWarning = playback;
-            return true;
+            if (point && point.gameObject.scene == gameObject.scene && CopyStockWarning(NativeAlarm(point)))
+                return true;
         }
-        return false;
+
+        var module = Resources.Load<GameObject>(StockExtractionModule);
+        var stockPoint = module ? module.GetComponentInChildren<ExtractionPoint>(true) : null;
+        return stockPoint && CopyStockWarning(NativeAlarm(stockPoint!));
+    }
+
+    private bool CopyStockWarning(Sound? source)
+    {
+        if (source is not { Sounds: { Length: > 0 } } || !source.Sounds.All(clip => clip))
+            return false;
+
+        // Use the game's installed clips and Sound.Play with a separate voice for each room.
+        var playback = new Sound();
+        Sound.CopySound(source, playback);
+        playback.Source = null!;
+        playback.FalloffMultiplier = source.FalloffMultiplier;
+        playback.OffscreenVolume = source.OffscreenVolume;
+        playback.OffscreenFalloff = source.OffscreenFalloff;
+        stockWarning = playback;
+        return true;
     }
 
     private bool PlayStockWarning(Vector3 position)

@@ -37,4 +37,27 @@ internal static class LiftRules
     internal static readonly (int X, int Y)[] Directions = [(0, 1), (1, 0), (0, -1), (-1, 0)];
 }
 
+internal readonly record struct FreightMotion(float Duration, float Acceleration, float Braking)
+{
+    internal static FreightMotion For(ExtractionKind kind) => kind switch
+    {
+        ExtractionKind.Quantity => new(1.65f, 0.12f, 0.38f),
+        ExtractionKind.ValuePrecision => new(2.25f, 0.23f, 0.44f),
+        ExtractionKind.WeightPrecision => new(2.85f, 0.35f, 0.28f),
+        _ => new(3.75f, 0.58f, 0.40f)
+    };
+
+    internal float Progress(float elapsed)
+    {
+        if (elapsed <= 0f || elapsed >= Duration)
+            return elapsed <= 0f ? 0f : 1f;
+        var effectiveTravelTime = Duration - (Acceleration + Braking) * 0.5f;
+        if (elapsed < Acceleration)
+            return elapsed * elapsed / (2f * Acceleration * effectiveTravelTime);
+        var remaining = Duration - elapsed;
+        if (remaining < Braking)
+            return 1f - remaining * remaining / (2f * Braking * effectiveTravelTime);
+        return (elapsed - Acceleration * 0.5f) / effectiveTravelTime;
+    }
+}
 
