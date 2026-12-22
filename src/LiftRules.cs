@@ -41,9 +41,9 @@ internal readonly record struct FreightMotion(float Duration, float Acceleration
 {
     internal static FreightMotion For(ExtractionKind kind) => kind switch
     {
-        ExtractionKind.Quantity => new(1.65f, 0.12f, 0.38f),
-        ExtractionKind.ValuePrecision => new(2.25f, 0.23f, 0.44f),
-        ExtractionKind.WeightPrecision => new(2.85f, 0.35f, 0.28f),
+        ExtractionKind.Quantity => new(1.65f, 0.12f, 0.90f),
+        ExtractionKind.ValuePrecision => new(2.25f, 0.23f, 0.58f),
+        ExtractionKind.WeightPrecision => new(2.85f, 0.35f, 0.40f),
         _ => new(3.75f, 0.58f, 0.40f)
     };
 

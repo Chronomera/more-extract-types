@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace MoreExtractTypes;
 
-[BepInPlugin(Id, "More Extract Types", "1.6.0")]
+[BepInPlugin(Id, "More Extract Types", "1.6.1")]
 [BepInDependency("repo.rivals", BepInDependency.DependencyFlags.SoftDependency)]
 [BepInDependency(ConfirmButtonId, BepInDependency.DependencyFlags.SoftDependency)]
 public sealed class Plugin : BaseUnityPlugin
@@ -62,7 +62,9 @@ public sealed class Plugin : BaseUnityPlugin
                 postfix: new HarmonyMethod(typeof(MissionClock), nameof(MissionClock.AfterGeneration)));
             InspectionMode.Install(patches);
             StandardExtractions.Install(patches);
+            SoloRequiredRoom.Install(patches);
             ExtractionFrogSafety.Install(patches);
+            GildedLandingPad.Install(patches);
             ExtractionRevival.Install(patches);
             RivalsBridge.SetBonusRevivalPending(ExtractionRevival.SharedWipeHeld);
             patches.Patch(AccessTools.DeclaredMethod(typeof(PhysGrabber), "StartGrabbingPhysObject"),
@@ -106,6 +108,7 @@ public sealed class Plugin : BaseUnityPlugin
     private void OnDestroy()
     {
         StandardExtractions.Clear();
+        SoloRequiredRoom.Clear();
         RivalsBridge.SetBonusRevivalPending(null);
         ExtractionRevival.Uninstall();
         patches?.UnpatchSelf();

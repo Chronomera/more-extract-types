@@ -1,5 +1,34 @@
 # Changelog
 
+## 1.6.1
+
+- Conveyor Chutes requests one pictured item per drawer and pays for each shipment at the outlet. The first valid drawer completes a required point. Later drawers stay available, and Sends can overlap. An unused request changes only after its last matching copy is gone.
+- We were a little dumb and forgot about the carts. Freight lifts, Balanced, and the tram unload qualifying valuables and return your cart.
+- Cart returns emerge from recessed dark passages. Expiring's cart opening is set square into the side wall, with its pickup mat aligned across the room-side apron.
+- Removed the obsolete wall trim between Expiring's carriage doors and cart opening.
+- Balanced has low solid lips on the left, right, and far edges of the tilting cradle. The doorway edge stays open for loading.
+- Balanced uses a compact terminal that shows the current required dollar amount.
+- Balanced uses ordinary deck friction and checks its actual upper intake for qualifying cargo.
+- Dashed cargo outlines appear only during the extraction alarm before cargo is sent.
+- Weighted fits its physical shaft throat to the marked deck. Protruding valuables can strike it and take ordinary impact damage.
+- Quantity's ceiling-fed surplus tube carries the bag tied end trailing, then drops it at the room-side outlet.
+- Weight Precision feeds the bag onto a shelf, carries it overhead to the front-right pickup, drops it above the returned cart, and parks the empty gripper.
+- Weight Precision shows the required range and live mass on two lines within the terminal.
+- Quantity feeds the clear slide from an enclosed duct attached to the back wall.
+- Value Precision returns the bag through a recessed wall feeder and down a glass slide to an open tray for manual pickup.
+- Required Conveyor inspection can arm a test bag with Shift+F4 and release it from the short return belt. Drawer payouts still go directly to the run balance.
+- Conveyor rooms reserve distinct usable valuables for unfinished requests and refresh requests as copies are used or lost.
+- Required-room setup checks reachable mission loot, physical load fit and a reserve for losses. The allocation can carry a real surplus bag forward to later dollar quotas and counts each credit once.
+- Required custom rooms return native surplus bags through their own machinery. Conveyor Chutes credits its per-item payouts directly.
+- Rivals uses the assigned crew's quota and marks opposing crews' surplus as **Rival Bag**. A shared tram settles each crew's carriage separately.
+- **Shift+F6** arms required inspection for the next solo mission. **F4** sets an exact-quota test and **Shift+F4** sets a surplus test. Inspection uses the real stock quota count and accepts setup input in rooms entered on foot.
+- Balanced responds to weight, the crank, and release during setup. Quantity's surplus tube clears the door swing and drops bags onto the room side.
+- Gilded cushions direct landings on its pad. Floor and item-on-item impacts use the normal damage rules.
+- Gilded leaves carts on the floor. A rejected required shipment returns captured valuables to the room in front of the pad, and the extractor is ready for another attempt.
+- Gilded's surplus irises have slim upright bronze trim around the moving blades.
+- Moving cargo can qualify and stays grabbable during transit. The active intake decides which items ship, including arrivals added after launch.
+- Overhanging freight stays loose and can hit the shaft during ascent.
+
 ## 1.6.0
 
 - Sized Quantity and the two Precision lifts close to the stock chute and gave Weighted a roomier tray. The freight lifts have grated loading thresholds, red cargo boundaries, three warning beats, and distinct ascent speeds.

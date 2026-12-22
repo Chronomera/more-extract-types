@@ -87,17 +87,23 @@ internal static class StandardExtractions
             return;
         if (!ReferenceEquals(plannedRound, null) && !ReferenceEquals(plannedRound, __instance))
             Clear();
-        if (!Plugin.Settings.AllowsStandard || SemiFunc.IsMultiplayer() || InspectionMode.Active ||
+        if (!Plugin.Settings.AllowsStandard || !SemiFunc.IsMasterClientOrSingleplayer() || InspectionMode.Active ||
             !LevelGenerator.Instance || !LevelGenerator.Instance.Generated ||
             !SemiFunc.RunIsLevel() || SemiFunc.RunIsTutorial() || SemiFunc.RunIsRecording() || SemiFunc.GameEventIsHalloween() ||
             !PointsFetched(__instance) || __instance == plannedRound)
             return;
 
+        var required = RequiredPoints(__instance);
+        if (required <= 0 || RequiredHaul(__instance) <= 0 ||
+            !RequiredMissionSupply.Ready(__instance, RequiredHaul(__instance) / required))
+            return;
+
         // ExtractionPoint.Start adds its game object to this roster and increments the stock required point count.
         Clear();
         plannedRound = __instance;
+        if (SemiFunc.IsMultiplayer())
+            return;
         var roster = RegisteredPoints(__instance);
-        var required = RequiredPoints(__instance);
         if (required <= 0 || roster.Count != required || RequiredHaul(__instance) <= 0)
             return;
 
@@ -112,13 +118,21 @@ internal static class StandardExtractions
         var level = MissionClock.Level;
         var nativeShare = RequiredHaul(__instance) / required;
         var pool = ReadWorldLoot(__instance);
+        pool.RemoveAll(item => RequiredMissionSupply.Reserved(item.Physical) ||
+            RequiredMissionSupply.HasSurvey && !RequiredMissionSupply.Reachable(item.Physical));
+        var nativeRemaining = points.Count(point => !RequiredMissionSupply.Replaced(point));
         var random = new System.Random(Guid.NewGuid().GetHashCode());
+        var initialPool = pool.Select(RequiredMissionSupply.Measure).ToArray();
+        var drafts = new List<ExtractionPlan>();
 
         for (var index = 0; index < points.Length; index++)
         {
             var point = points[index];
+            if (RequiredMissionSupply.Replaced(point))
+                continue;
+            nativeRemaining--;
             var volume = point.roomVolume ? point.roomVolume.GetComponentInChildren<RoomVolume>(true) : null;
-            var budget = pool.Sum(item => (long)item.Dollars) - (long)(required - index - 1) * nativeShare;
+            var budget = pool.Sum(item => (long)item.Dollars) - (long)nativeRemaining * nativeShare;
             var candidates = new Dictionary<ExtractionKind, Candidate>();
             if (index >= Plugin.Settings.MinimumStandard && volume && volume.Extraction && point.haulGoalScreen)
             {
@@ -136,8 +150,9 @@ internal static class StandardExtractions
                             : witness.Sum(item => item.Mass);
                         plan = Plugin.Settings.WithPrecisionTarget(plan, metric);
                     }
-                    if (plan.Ready(Summarize(witness)))
-                        candidates.Add(kind, new Candidate(plan, witness));
+                    if (plan.Ready(Summarize(witness)) && RequiredMissionSupply.TryWithMargin(
+                        NativeAllocationGoals(drafts, plan, nativeShare, nativeRemaining), initialPool, 0, out var allocation, out _))
+                        candidates.Add(kind, new Candidate(plan, allocation[drafts.Count].Items.Select(item => item.Item).ToList()));
                 }
 
                 var selected = Plugin.Settings.Choose(Plugin.Selection, bonus: false, level, random,
@@ -145,6 +160,7 @@ internal static class StandardExtractions
                 if (candidates.TryGetValue(selected, out var candidate))
                 {
                     Assigned.Add(point, new AssignedPoint(point, volume, candidate.Plan));
+                    drafts.Add(candidate.Plan);
                     RemoveWitness(pool, candidate.Witness);
                     Plugin.Log.LogInfo($"Standard extraction at {point.transform.position}: {selected}; stock quota share ${nativeShare}.");
                     continue;
@@ -153,6 +169,7 @@ internal static class StandardExtractions
 
             // Reserve a conservative, disjoint stock shipment for ordinary quota points as well.
             var stock = new RequirementProfile(level, nativeShare, 0.5f, Bonus: false);
+            drafts.Add(new(ExtractionKind.StandardQuota, nativeShare, nativeShare, float.PositiveInfinity, 0f, 1f));
             var stockShipment = FindWitness(Plugin.Settings.MakePlan(ExtractionKind.StandardQuota, stock),
                 pool, nativeShare, budget, chooseTarget: false, stockOnly: true);
             if (stockShipment is not null)
@@ -162,6 +179,16 @@ internal static class StandardExtractions
 
     private static readonly ExtractionKind[] SupportedTypes =
         [ExtractionKind.Quantity, ExtractionKind.ValuePrecision, ExtractionKind.WeightPrecision, ExtractionKind.Gilded];
+
+    private static RequiredLoadAllocation.Goal[] NativeAllocationGoals(List<ExtractionPlan> earlier, ExtractionPlan plan,
+        int share, int remaining)
+    {
+        var stock = new ExtractionPlan(ExtractionKind.StandardQuota, share, share, float.PositiveInfinity, 0f, 1f);
+        var space = new Vector3(3.8f, 3.1f, 3.8f);
+        RequiredLoadAllocation.Goal NativePlan(ExtractionPlan item) => new(item, share, space, item.Kind != ExtractionKind.StandardQuota,
+            item.Kind is ExtractionKind.StandardQuota or ExtractionKind.Quantity or ExtractionKind.WeightPrecision);
+        return [.. earlier.Select(NativePlan), NativePlan(plan), .. Enumerable.Repeat(NativePlan(stock), remaining)];
+    }
 
     private static bool IsPrecision(ExtractionKind kind) =>
         kind is ExtractionKind.ValuePrecision or ExtractionKind.WeightPrecision;

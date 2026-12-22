@@ -163,12 +163,12 @@ internal sealed partial class LiftRoom
             var body = shape ? shape.attachedRigidbody : null;
             if (!body || body.isKinematic || !gildedPulledBodies.Add(body) || body == playerBody ||
                 gildedPlayerBodies.Contains(body) || body.transform.IsChildOf(transform) ||
+                body.GetComponent<PhysGrabCart>() ||
                 body.GetComponentInParent<PlayerAvatar>() || body.GetComponentInParent<PlayerTumble>() ||
                 !TryGildedFlow(body.worldCenterOfMass, player: false, out var flow))
                 continue;
             // The intake sits at the same height the original deck shipment reaches.
             if (machinery.InverseTransformPoint(body.worldCenterOfMass).y >= GildedRise &&
-                Vector3.Dot(body.linearVelocity, machinery.up) > 0f &&
                 body.TryGetComponent<PhysGrabObject>(out var physical))
                 gildedArrivals.Add(physical);
             ApplyGildedFlow(body, flow);
@@ -196,7 +196,12 @@ internal sealed partial class LiftRoom
         if (near <= 0f)
             return false;
 
-        var inward = Vector3.ClampMagnitude(-offset * 2.65f, 10.5f * near);
+        // Keep loose cargo spread across the intake once clear of the rim. Converging on a single point
+        // makes a packed load hit itself before the upper intake evaluates its actual condition.
+        var inwardOffset = player ? offset : new Vector3(
+            offset.x - Mathf.Clamp(offset.x, -LoadSize.x * 0.34f, LoadSize.x * 0.34f), 0f,
+            offset.z - Mathf.Clamp(offset.z, -LoadSize.z * 0.34f, LoadSize.z * 0.34f));
+        var inward = Vector3.ClampMagnitude(-inwardOffset * 2.65f, 10.5f * near);
         var upward = underneath ? 4.8f + 10.2f * near : 0.8f + 3.8f * near;
         // The air carries the body upward throughout the cycle and leaves the landing to native gravity.
         var target = player ? GildedPlayerAscent : GildedLooseAscent;

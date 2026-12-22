@@ -43,7 +43,6 @@ internal sealed class PlatformBalance : MonoBehaviour
     private RaycastHit[] supportHits = new RaycastHit[16];
     private Rigidbody deck = null!;
     private BoxCollider surface = null!;
-    private PhysicsMaterial material = null!;
     private BalanceSettings settings;
     private Quaternion restRotation;
     private Vector3 restPosition;
@@ -62,13 +61,6 @@ internal sealed class PlatformBalance : MonoBehaviour
         deck = gameObject.AddComponent<Rigidbody>();
         deck.isKinematic = true;
         deck.useGravity = false;
-        material = new PhysicsMaterial("Balance deck")
-        {
-            staticFriction = 0.12f,
-            dynamicFriction = 0.09f,
-            frictionCombine = PhysicsMaterialCombine.Minimum
-        };
-        surface.sharedMaterial = material;
     }
 
     internal void Tick(float delta)
@@ -230,12 +222,6 @@ internal sealed class PlatformBalance : MonoBehaviour
     private void OnCollisionEnter(Collision collision) => contacts.Add(collision.collider);
     private void OnCollisionStay(Collision collision) => contacts.Add(collision.collider);
     private void OnCollisionExit(Collision collision) => contacts.Remove(collision.collider);
-
-    private void OnDestroy()
-    {
-        if (material)
-            Destroy(material);
-    }
 
     private readonly record struct Candidate(Rigidbody Body, float Bottom, bool Direct, float Height);
 }

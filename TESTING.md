@@ -2,6 +2,12 @@
 
 The build targets the pinned Windows Mono assembly for R.E.P.O. v0.5.4. Isolated game runs use BepInExPack 5.4.2305 and redirect stock save paths to test-only locations. Unity fixtures move actual stock valuables, observe the native extraction state and reconcile currency, total haul and completion. The local run folders contain the fixture results and Unity logs under `.local/more-extract-types-standard-test`.
 
+## Return routes and display polish (1.6.1)
+
+- A solo Headman Manor fixture checked the Balanced terminal before quota setup, during cranking and unwind, and from the unload alarm through completion. It also exercised the display handler with a simulated remote quota.
+- The same fixture loaded a stock valuable on Weight Precision and measured the rendered bounds of the range and mass rows, including a long range and live reading.
+- The Rivals bridge negotiates room support with capability and settlement protocol fields. Live shared play remains outside this display test.
+
 ## Warning, crank, and drawer tuning (1.5.1)
 
 - An offline audio fixture checked Weighted's selection of the native alarm, fallback, three-second warning lifecycle and reset, as well as nearby warning lights and Balanced's one-shot bottom stop. The stock alarm member was checked against the pinned game assembly.

@@ -118,7 +118,7 @@ internal static class PrecisionAnchors
     private const int SampleLimit = 96;
     private const int ShipmentLimit = 8;
 
-    internal static float? FindNear(ExtractionPlan plan, IReadOnlyList<LoadSummary> valuables)
+    internal static float? FindNear(ExtractionPlan plan, IReadOnlyList<LoadSummary> valuables, float minimum = 0f)
     {
         if (plan.Kind is not (ExtractionKind.ValuePrecision or ExtractionKind.WeightPrecision))
             return null;
@@ -136,6 +136,8 @@ internal static class PrecisionAnchors
         var distance = float.PositiveInfinity;
         void Consider(float amount)
         {
+            if (amount < minimum)
+                return;
             var difference = Math.Abs(plan.Target - amount);
             if (difference < distance)
             {
@@ -177,7 +179,7 @@ internal static class PrecisionAnchors
                 Consider(combined);
             }
         }
-        return best;
+        return best > 0f ? best : null;
     }
 }
 

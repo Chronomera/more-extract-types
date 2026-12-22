@@ -7,30 +7,58 @@ Optional rooms use the map's wall, floor and ceiling materials, with regional ar
 | Extraction | Requirement |
 | --- | --- |
 | Standard Quota | The game's mandatory dollar-target extractor, with its original controls. |
-| Weighted | Once the settled load reaches the mass target, the stock extraction alarm and local red lights warn for three seconds before the lift rises. |
+| Weighted | Reach the mass target. The stock extraction alarm and local red lights warn for three seconds before the lift rises. |
 | Quantity | Requires a minimum number of distinct valuables. |
 | Value Precision | The combined current value must be within the displayed range. |
 | Weight Precision | The combined base mass must be within the displayed range. |
-| Gilded | Reach the dollar target with valuables in good condition and remove any rejected cargo. The bonus extractor pulls cargo off its stationary deck and up the shaft. Valuables in good condition can also enter the airflow after startup. They count if they reach the intake before the 8.2-second pull ends. Remaining loose cargo falls back. Suction can also pull in a tumbling semibot, and the fall can deal damage. The iris waits for the shaft to clear. |
-| Conveyor Chutes | Find the wooden drawers around the map and bring them back to the cabinet. The first door opening or entry into a doorless room assigns pairs of small valuable types found on the map. Put one of each pictured item into a drawer. Any matching copy counts. Lift the drawer to the opening and push it in. The opening guides the drawer sideways and straightens it as it approaches. Grab the green **Send** button to drop the two items onto the moving belt one at a time. The drawer stays seated and pays when the second item reaches the outlet. Pull it outward to remove it after shipment. |
-| Balanced | Grab the wheel and sweep the beam clockwise to raise the tilting platform, even when empty. A heavy load rises more slowly, and players cranking together combine their grab strength. If the load overpowers the crew or the crew stops cranking, the platform accelerates down to a mechanical stop. Cargo pays when it reaches the top and meets the dollar target. The pit has a spiral recovery ramp, and falling valuables take normal impact damage. |
+| Gilded | Reach the dollar target with valuables in good condition. Eligible loose valuables count if they reach the upper intake during the 8.2-second pull, including late arrivals. A cart under the intake stays on the floor. Uncaptured cargo falls back with normal physics. If a required shipment falls short, collect the captured items in front of the pad and reload. Suction can also pull in a tumbling semibot, and the iris waits for the shaft to clear. |
+| Conveyor Chutes | Bring the wooden drawers back to the cabinet. Opening the room assigns one small valuable type per drawer. Load any copy of the pictured item, dock the drawer, and grab **Send**. The drawer pays when its item reaches the belt outlet. An unused request changes only after the last copy is gone. |
+| Balanced | Grab the wheel and sweep the beam clockwise to raise the tilting platform, even when empty. A heavy load rises more slowly, and players cranking together combine their grab strength. Before unloading, the cradle accelerates down to a mechanical stop if the load overpowers the crew or the crew stops cranking. Meet the dollar target to unload at the top. The platform stays parked after a successful extraction. The pit has a spiral recovery ramp, and falling valuables take normal impact damage. |
 | Expiring | Load valuables before the countdown ends. In solo, use the open center carriage. All three carriages depart automatically, even if empty. Closed carriages carry any remaining riders to the departure tunnel. As each carriage reaches the wall, it throws its riders back into the room, killing them on ejection. Loaded heads are also thrown back into the room for recovery. |
 
-Weighted, Quantity, both Precision variants, and Gilded start automatically once a qualifying load settles. Keep the load in place until the warning finishes. Balanced uses its crank, and Expiring leaves at its deadline. To send a Conveyor Chutes drawer, aim at its green button and use your normal **Grab** input. **Interact** also works on custom buttons. Bonus payouts use the cargo's current dollar value, the extraction's reward multiplier, and stock whole-thousand credit. Bonus rooms pay into the run balance independently of the mandatory quota.
+Weighted, Quantity, both Precision variants, and Gilded start their warning as soon as the load qualifies, including while cargo is moving. Keep the load eligible through the warning. Balanced uses its crank, and Expiring leaves at its deadline. To send a Conveyor Chutes drawer, aim at its green button and use your normal **Grab** input. **Interact** also works on custom buttons. Send the next matched drawer as soon as its button turns green. Earlier shipments can still be on the belt. The outlet credits only the valuables released by their requested drawers.
+
+Cargo remains physical and grabbable until it enters the active intake. Every eligible arrival can contribute to the payout, including valuables added after launch. Bonus payouts use current dollar values, the extraction's reward multiplier, and stock whole-thousand credit. Bonus rooms pay into the run balance independently of the mandatory quota.
 
 With Zehs's [ExtractionPointConfirmButton](https://thunderstore.io/c/repo/p/Zehs/ExtractionPointConfirmButton/), the five goal-based bonus rooms add a **Confirm** control for a qualifying load. In a shared Rivals mission, every player needs the add-on to enable confirmation. The confirming player's crew owns the shipment. For automatic activation, the crew that qualified the load owns it.
 
 Numeric requirements vary per extractor and progress with the map quota and run level. Precision can anchor to feasible shipments from the generated loot. Type and difficulty affect payout. Conveyor Chutes starts at a 5× reward before difficulty and config adjustments. Weighted and Standard Quota start at 1×.
 
-Custom loading surfaces use stock extraction impact protection. On Expiring it applies inside active carriages, and on Conveyor Chutes it applies inside the drawers. Frog valuables stay quiet while resting on these loading surfaces or being carried away for payout.
+On freight lifts, stock-style loading protection covers cargo fully inside the rim. Expiring protects cargo inside active carriages while boarding, and Conveyor Chutes protects cargo inside the drawers and along the belt. Gilded cushions direct contact with the top of its pad. Goods that hit the floor or other valuables take damage under the normal impact rules. Frog valuables stay quiet while resting on the loading surfaces or waiting for payout at the intake.
 
 Load a head with valuables to revive a dead semibot during a normal extraction cycle, or use the head recovery tray beside the Conveyor Chutes slots. Heads do not contribute to requirements or payouts. Most extraction machinery can also revive a semibot killed during that shipment. Gilded revives inside the shaft after the airflow stops. Recover heads thrown out by Expiring and take them to another extraction point.
 
 The Weighted, Quantity and Precision decks can carry a living semibot during ascent. Stay clear of the upper unloading mechanism. A semibot killed there revives while falling through the shaft. The hatch waits for the opening to clear.
 
-In **StandardOnly** and **All** mode, solo mandatory points can use the Quantity, Precision and Gilded rules on their native machinery when a feasible load exists. Activate the stock button and meet both the variant requirement and the point's monetary share. Layout restrictions, event levels and runs with insufficient eligible loot fall back to the stock quota.
+In **StandardOnly** and **All** mode, a compatible map can host a required custom room backed by a native quota point. Conveyor Chutes has no dollar minimum. Its first completed drawer clears the point, and later drawers still pay the configured reward. Other required rooms use their own objective and the native monetary quota. In solo, Quantity, Precision and Gilded can also use the stock machinery when the layout has no custom room slot.
 
-Mandatory extractors keep the game's cash-bag tax returns for surplus. Custom mandatory payouts scale the currency and haul awards when the game posts them. Optional bonus rooms credit eligible cargo directly into the run balance.
+Weighted returns surplus on its lift and Balanced brings it down on the crank platform. Gilded uses a wall iris, Expiring uses the tram's rear outlet, and Quantity feeds its clear overhead tube from the back wall and drops the bag at the cart bay. Value Precision sends the bag from a recessed wall feed down a glass chute to an open tray for manual pickup. Weight Precision drops the bag over the cart pickup on the front right, then returns the gripper to its starting position. Conveyor Chutes credits each shipped item directly to the run balance.
+
+## Extraction gallery
+
+Weighted
+
+![Weighted freight lift](https://raw.githubusercontent.com/Chronomera/more-extract-types/main/docs/gallery/weighted.png)
+
+Quantity
+
+![Quantity extraction room](https://raw.githubusercontent.com/Chronomera/more-extract-types/main/docs/gallery/quantity.png)
+
+Value Precision
+
+![Value Precision extraction room](https://raw.githubusercontent.com/Chronomera/more-extract-types/main/docs/gallery/value-precision.png)
+
+Gilded
+
+![Gilded suction room](https://raw.githubusercontent.com/Chronomera/more-extract-types/main/docs/gallery/gilded.png)
+
+Conveyor Chutes
+
+![Conveyor Chutes drawer cabinet](https://raw.githubusercontent.com/Chronomera/more-extract-types/main/docs/gallery/conveyor-chutes.png)
+
+Expiring
+
+![Expiring baggage tram](https://raw.githubusercontent.com/Chronomera/more-extract-types/main/docs/gallery/expiring.png)
 
 ## Installation
 
@@ -68,20 +96,23 @@ For bonus-only variety, use `BonusOnly` and leave the individual types enabled. 
 
 Press **F5** at the menu or during a mission to open the single-extract picker. Use **Left/Right** to choose a custom extraction and **Enter** to arm it for the next normal solo mission. Press **F5** to close the picker or **Ctrl+F5** to cancel the armed request. The mission keeps its usual enemies, loot and mandatory extractors. The selected bonus room needs a compatible native slot. Conveyor drawers scatter around the map in this mode.
 
-Press **F6** to arm the separate all-extract inspection tour. Press **F6** again before it loads to cancel. The request is used once. The tour disables enemy spawning, loads one sample of each of the eight custom room types, and keeps the Conveyor drawers by the cabinet.
+Press **F6** to arm bonus inspection or **Shift+F6** to arm required inspection for the next solo mission. Repeat the same shortcut before the mission loads to cancel. Each tour disables enemy spawning, builds all eight room types, and keeps the Conveyor drawers by the cabinet.
 
 - **F10** visits the next doorway. **Shift+F10** returns to where you started. Release any held item before travelling.
 - Native doorways are used wherever the map has room. Any remaining samples are together in a walkable inspection wing on the same map.
 - Each doorway has an inspection light. The mode checks floor support, steps, fixed obstructions and native navigation where applicable. Stock hinged doors are reported separately. Find the results in `BepInEx/LogOutput.log` under `Inspection doorway`.
 - Expiring holds its timer for inspection. Visit its doorway and press **Ctrl+F10** to start a 10-second countdown.
+- In required inspection, walk into a room or visit it with **F10**. At Conveyor Chutes, press **Shift+F4** to arm a $1,500 test bag, then send one pictured item. Grab **Release Bag** at the short return belt, or finish the remaining drawers to see the automatic release. **F4** selects the normal direct payout. In other rooms, load qualifying cargo and press **F4** for exact quota or **Shift+F4** for surplus. For the tram, set the case before starting the countdown. Balanced responds to weight and the crank during setup.
+
+A completed case uses one real stock quota slot. Wait for a pending surplus return before arming another room. The room reports when all stock quota slots have been used. Arm a fresh solo inspection to repeat a completed case.
 
 ## Multiplayer
 
 Rivals can draw optional types supported by every player in the session. The first crew to activate a shared extract owns its payout. For the automatic goal-based rooms, that is the crew whose delivery qualifies the load. For Balanced it is the crew that starts the lift by cranking. The crew that sends the first Conveyor Chutes drawer owns the remaining slots and their payouts.
 
-Use the same More Extract Types version on every client for shared bonus rooms. Conveyor Chutes and scaled shared payouts also require Rivals 0.1.43 or later on every client. [Rivals on Thunderstore](https://thunderstore.io/c/repo/p/Mana_Engine/Rivals/)
+Use the same More Extract Types build on every client for shared bonus rooms. Conveyor Chutes and scaled shared payouts also require Rivals 0.1.43 or later on every client. Required Conveyor Chutes needs a Rivals build with single-drawer quota support on every client. [Rivals on Thunderstore](https://thunderstore.io/c/repo/p/Mana_Engine/Rivals/)
 
-Expiring assigns one carriage to each participating crew, marked **Allied extraction** or **Rival extraction**. The three carriages depart at the same deadline and each crew is paid for the cargo in its own carriage. Mandatory-point replacements are available in solo. Ordinary co-op uses the stock extractors.
+Expiring assigns one carriage to each participating crew, marked **Allied extraction** or **Rival extraction**. The carriages share a departure time and each crew gets the credit for its own cargo. Shared required rooms need the matching Rivals playtest build on every client. An opposing crew's surplus carries a **Rival Bag** label. Ordinary co-op uses the stock extractors.
 
 This package targets one inspected game assembly. On other game builds the plugin logs that it is disabled. To troubleshoot a missing room, check replacement mode, map assignment, the placement chance and `BepInEx/LogOutput.log`. Enable `EnableDebugLogging` to see bonus assignment details.
 

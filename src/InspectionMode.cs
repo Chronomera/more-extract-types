@@ -8,6 +8,7 @@ namespace MoreExtractTypes;
 internal static class InspectionMode
 {
     internal const int TramCountdownSeconds = 10;
+    internal const string QuotaControls = "F4 EXACT · SHIFT+F4 SURPLUS";
     internal static readonly ExtractionKind[] Kinds = [ExtractionKind.Balanced,
         ExtractionKind.Weighted, ExtractionKind.Quantity, ExtractionKind.ValuePrecision, ExtractionKind.WeightPrecision,
         ExtractionKind.Gilded, ExtractionKind.ConveyorChutes, ExtractionKind.Expiring];
@@ -19,6 +20,8 @@ internal static class InspectionMode
     private static readonly Dictionary<ExtractionKind, InspectionRoom> Rooms = new();
     private static LevelGenerator? activeLevel;
     private static bool armed;
+    private static bool armRequired;
+    internal static bool Required { get; private set; }
     private static bool built;
     private static int visit = -1;
     private static Pose? returnPose;
@@ -49,6 +52,7 @@ internal static class InspectionMode
 
         ClearMission();
         activeLevel = generator;
+        Required = armRequired;
         armed = false;
         Plugin.Log.LogInfo($"Preparing a solo extraction inspection on {generator.Level.NarrativeName}. Enemy spawning is disabled for this mission.");
         return true;
@@ -65,6 +69,8 @@ internal static class InspectionMode
     internal static void Record(ExtractionKind kind, GameObject room, bool nativeDoorway)
     {
         Rooms.Add(kind, new InspectionRoom(room, nativeDoorway));
+        if (Required)
+            room.GetComponent<CargoLift>().EnableRequiredInspection();
         var lamp = new GameObject("Doorway inspection light").AddComponent<Light>();
         lamp.transform.SetParent(room.transform, false);
         lamp.transform.localPosition = new Vector3(-0.7f, 2.7f, -6.8f);
@@ -175,7 +181,14 @@ internal static class InspectionMode
         if (keyboard == null)
             return;
         if (keyboard.f6Key.wasPressedThisFrame)
-            Toggle();
+        {
+            if (keyboard.shiftKey.isPressed)
+                ToggleRequired();
+            else
+                Toggle();
+        }
+        if (keyboard.f4Key.wasPressedThisFrame && !keyboard.altKey.isPressed && Active && Required && built)
+            PrepareRequiredCase(keyboard.shiftKey.isPressed);
         if (!keyboard.f10Key.wasPressedThisFrame || !Active || !built)
             return;
         if (keyboard.shiftKey.isPressed)
@@ -186,13 +199,36 @@ internal static class InspectionMode
             VisitNext();
     }
 
-    internal static void Toggle()
+    internal static void Toggle() => Arm(required: false);
+
+    internal static void ToggleRequired() => Arm(required: true);
+
+    private static void Arm(bool required)
     {
-        armed = !armed;
+        armed = !armed || armRequired != required;
+        armRequired = required;
         if (armed)
             SoloExtractionTest.ClearPending();
-        ShowNotice(armed ? "Extraction inspection armed for the next solo mission." : "Next-mission extraction inspection cancelled.");
+        ShowNotice(armed ? $"{(required ? "Required" : "Bonus")} extraction inspection armed for the next solo mission." :
+            "Next-mission extraction inspection cancelled.");
         Plugin.Log.LogInfo(notice);
+    }
+
+    private static void PrepareRequiredCase(bool overQuota)
+    {
+        var room = CurrentRoom();
+        ShowNotice(room is { } current ? current.Room.Root.GetComponent<CargoLift>().PrepareRequiredInspection(overQuota) :
+            "Enter a required inspection room or visit one with F10.");
+        Plugin.Log.LogInfo(notice);
+    }
+
+    private static (ExtractionKind Kind, InspectionRoom Room)? CurrentRoom()
+    {
+        if (SemiFunc.PlayerGetLocal() is { } player && player)
+            foreach (var (kind, room) in Rooms)
+                if (room.Root && room.Root.GetComponent<CargoLift>().InRoom(player.transform.position))
+                    return (kind, room);
+        return visit >= 0 ? (Kinds[visit], Rooms[Kinds[visit]]) : null;
     }
 
     internal static void ClearPending()
@@ -270,24 +306,31 @@ internal static class InspectionMode
     internal static void Draw()
     {
         var y = Screen.height - 134f;
-        var width = Mathf.Min(640f, Screen.width - 24f);
+        var width = Mathf.Min(725f, Screen.width - 24f);
         if (Active && built)
         {
+            var current = CurrentRoom();
             GUI.Box(new Rect(12f, y, width, 74f), "");
             GUI.Label(new Rect(22f, y + 4f, width - 20f, 24f),
-                $"Extraction inspection   {Rooms.Count}/{Kinds.Length} rooms   |   Enemies off" + (armed ? "   |   Next map armed" : ""));
-            GUI.Label(new Rect(22f, y + 26f, width - 20f, 24f), visit < 0
-                ? "F10: visit first room   |   Shift+F10: return   |   F6: toggle next mission"
-                : $"{Name(Kinds[visit])} ({Rooms[Kinds[visit]].Route})   |   {Rooms[Kinds[visit]].Doorway.Short}");
-            if (visit >= 0)
-                GUI.Label(new Rect(22f, y + 48f, width - 20f, 24f), Kinds[visit] == ExtractionKind.Expiring
-                    ? $"F10: next room   |   Shift+F10: return   |   Ctrl+F10: start {TramCountdownSeconds}s countdown"
-                    : "F10: next room   |   Shift+F10: return");
+                $"{(Required ? "Required" : "Bonus")} extraction inspection   {Rooms.Count}/{Kinds.Length} rooms   |   Enemies off" +
+                (armed ? "   |   Next map armed" : ""));
+            var roomLabel = current is { } found
+                ? $"{Name(found.Kind)} ({found.Room.Route})   |   {found.Room.Doorway.Short}"
+                : "Walk into an inspection room or visit with F10";
+            GUI.Label(new Rect(22f, y + 26f, width - 20f, 24f), roomLabel);
+            var controls = "F10 next · Shift+F10 return";
+            if (Required)
+                controls += current?.Kind == ExtractionKind.ConveyorChutes
+                    ? " · F4 direct payout / Shift+F4 test bag, then Send"
+                    : " · Load first, then F4 exact / Shift+F4 surplus";
+            if (current?.Kind == ExtractionKind.Expiring)
+                controls += " · Ctrl+F10 tram timer";
+            GUI.Label(new Rect(22f, y + 48f, width - 20f, 24f), controls);
         }
 
         if (Time.unscaledTime < noticeUntil || (armed && !Active))
             GUI.Box(new Rect(12f, y - 30f, width, 28f), Time.unscaledTime < noticeUntil
-                ? notice : "Extraction inspection armed for the next solo mission (F6 to cancel)");
+                ? notice : $"{(armRequired ? "Required" : "Bonus")} inspection armed for the next solo mission");
     }
 
     private static void ShowNotice(string message)
@@ -309,6 +352,7 @@ internal static class InspectionMode
         activeLevel = null;
         Rooms.Clear();
         built = false;
+        Required = false;
         visit = -1;
         returnPose = null;
     }

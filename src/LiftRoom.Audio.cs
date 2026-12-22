@@ -248,6 +248,7 @@ internal sealed partial class LiftRoom
         useStockAlarm = PrepareStockWarning();
         if (useStockAlarm)
             warningDuration = UsesStockCountdown ? FreightWarningSeconds : stockWarning!.Sounds.Max(clip => clip.length);
+        ShowLoadBoundary(elapsed < warningDuration);
         var beat = Mathf.FloorToInt(elapsed / StockWarningCadence);
         lastWarningBeat = elapsed - beat * StockWarningCadence < 0.18f ? beat - 1 : beat;
         if (!useStockAlarm)
@@ -298,6 +299,7 @@ internal sealed partial class LiftRoom
 
     internal void EndWarning()
     {
+        ShowLoadBoundary(false);
         if (!warningActive)
             return;
         warningActive = false;
@@ -352,7 +354,11 @@ internal sealed partial class LiftRoom
             effects.PlayOneShot(latch);
     }
 
-    internal void CompleteAudio() => effects.PlayOneShot(finish);
+    internal void CompleteAudio()
+    {
+        ShowLoadBoundary(false);
+        effects.PlayOneShot(finish);
+    }
 
     internal void PlayButton(int slot) =>
         PlayControlSound(slot < 0 ? controlButton?.transform.position : drawerSlots[slot].Controls.Button.transform.position,

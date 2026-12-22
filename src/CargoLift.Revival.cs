@@ -70,7 +70,7 @@ internal sealed partial class CargoLift
         }
     }
 
-    private void KillConveyorOccupants()
+    private void KillConveyorOccupants(float remaining)
     {
         if (SemiFunc.PlayerGetList() is not { } players)
             return;
@@ -82,8 +82,7 @@ internal sealed partial class CargoLift
                 casualties.Contains(avatar) || !ContainsOccupant(frame, size, OccupantPosition(avatar)))
                 continue;
             casualties.Add(avatar);
-            var remaining = Mathf.Max(0f, room.DrawerShipmentDuration - elapsed);
-            ExtractionRevival.HoldWipeFor(avatar, remaining + RevivalTimeout + 1f);
+            ExtractionRevival.HoldWipeFor(avatar, Mathf.Max(0f, remaining) + RevivalTimeout + 1f);
             avatar.PlayerDeath(-1);
         }
     }
@@ -172,8 +171,7 @@ internal sealed partial class CargoLift
             if (!item.Physical || !item.Physical.rb)
                 continue;
             item.Physical.OverrideGrabDisable(1f);
-            if (Kind != ExtractionKind.ConveyorChutes)
-                item.Physical.rb.position = room.CargoPosition(item.Position, height);
+            item.Physical.rb.position = room.GildedCargoPosition(item.Position, height);
         }
     }
 

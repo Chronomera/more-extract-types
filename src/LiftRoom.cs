@@ -17,16 +17,21 @@ internal sealed partial class LiftRoom : MonoBehaviour
     // All machines use the original network progress range, including the horizontal tram and drawers.
     internal const float Travel = 6.2f;
     private const float Ceiling = 5f;
+    private const float BackWallFace = RoomWidth * 0.5f - 0.30f;
 
     private readonly List<Material> materials = new();
     private readonly List<AudioClip> clips = new();
     private readonly List<BoxCollider> safeLoadAreas = new();
     private ExtractionKind roomKind;
     private Transform machinery = null!;
+    private Transform? valueFeedWall;
     private Transform platform = null!;
     private BoxCollider deckCollider = null!;
     private Rigidbody? freightDeck;
     private TextMeshPro readout = null!;
+    private TextMeshPro? weightRangeReadout;
+    internal int BalancedReadoutGoal { get; private set; }
+    internal float WeightReadoutMass { get; private set; }
     private Collider? controlButton;
     private Material? controlLight;
     private PlatformBalance? balance;
@@ -42,6 +47,7 @@ internal sealed partial class LiftRoom : MonoBehaviour
     internal Transform LoadFrame => platform;
     internal Vector3 LoadSize { get; private set; }
     internal bool HasFreightDeck => freightDeck;
+    internal Transform FreightDischarge { get; private set; } = null!;
 
     internal static LiftRoom Build(GameObject room, TileLook look, ExtractionKind kind,
         BalanceSettings balance, bool allowManualActivation, bool connectToMap, bool shared)
@@ -62,12 +68,12 @@ internal sealed partial class LiftRoom : MonoBehaviour
         var chutes = kind == ExtractionKind.ConveyorChutes;
         LoadSize = kind switch
         {
-            ExtractionKind.Weighted => new(WeightedDeckWidth, LoadHeight, WeightedDeckDepth),
+            ExtractionKind.Weighted => new(WeightedDeckWidth, FreightCargoHeight, WeightedDeckDepth),
             ExtractionKind.Expiring => new(3.40f, TramClearanceHeight, 3.16f),
             ExtractionKind.Balanced => new(6.2f, LoadHeight, 5.2f),
             ExtractionKind.Gilded => new(6.15f, LoadHeight, 4.35f),
             ExtractionKind.ConveyorChutes => new(9.2f, LoadHeight, 6.8f),
-            _ => new(FreightDeckWidth, LoadHeight, FreightDeckDepth)
+            _ => new(FreightDeckWidth, FreightCargoHeight, FreightDeckDepth)
         };
         machinery = weighted ? transform : Node(transform, "Extraction machinery", Vector3.zero);
 
@@ -101,7 +107,14 @@ internal sealed partial class LiftRoom : MonoBehaviour
             CreateFloor(floor);
         foreach (var side in new[] { -1, 1 })
         {
-            ShellBox("Side wall", new(side * 7.35f, 2.5f, 0), new(0.3f, 5f, 15f), wall);
+            if (tram)
+                BuildTramSideWall(side, wall);
+            else
+            {
+                var sideWall = ShellBox("Side wall", new(side * 7.35f, 2.5f, 0), new(0.3f, 5f, 15f), wall);
+                if (side < 0 && kind == ExtractionKind.ValuePrecision)
+                    valueFeedWall = sideWall;
+            }
             Box(transform, "Entrance return", new(side * (RoomWidth * 0.5f + entryHalf) * 0.5f, 2.5f, -7.35f),
                 new(RoomWidth * 0.5f - entryHalf, 5f, 0.3f), wall)
                 .GetComponent<MeshRenderer>().enabled = false;
@@ -121,7 +134,7 @@ internal sealed partial class LiftRoom : MonoBehaviour
             new(entryHalf * 2f, Ceiling - entryHeight, 0.3f), wall)
             .GetComponent<MeshRenderer>().enabled = false;
         BuildDoorway(entry);
-        ShellBox("Back wall", new(0, 2.5f, 7.35f), new(14.4f, 5, 0.3f), wall);
+        ShellBox("Back wall", new(0, 2.5f, BackWallFace + 0.15f), new(14.4f, 5, 0.3f), wall);
 
         if (tram || chutes)
             ShellBox("Room ceiling", new(0, Ceiling + 0.14f, 0), new(15, 0.28f, 15), Surfaces.Ceiling);
@@ -136,11 +149,15 @@ internal sealed partial class LiftRoom : MonoBehaviour
             freightDeck = platform.gameObject.AddComponent<Rigidbody>();
             freightDeck.isKinematic = true;
             freightDeck.useGravity = false;
+            freightDeck.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+            FreightDischarge = Node(machinery, "Upper cargo intake", new(0f, FreightRise, DeckZ));
         }
         if (tram || chutes)
             deck.GetComponent<Renderer>().enabled = false;
         else
-            SafeLoadArea(platform, LoadSize, 0f);
+            SafeLoadArea(platform, LoadSize, 0f, protectsImpacts: !gilded);
+        if (gilded)
+            deck.gameObject.AddComponent<GildedLandingPad>();
         if (freightDeck)
             BuildFreightLoadingBay(kind, metal, dark, paint);
         if (freightDeck || balanced)
@@ -156,6 +173,7 @@ internal sealed partial class LiftRoom : MonoBehaviour
         }
         if (weighted)
             BuildChainFreight(metal, dark, paint);
+        BuildCartBay(metal, paint);
         if (kind == ExtractionKind.Quantity)
             BuildPneumaticLift();
         if (kind == ExtractionKind.WeightPrecision)
@@ -230,11 +248,13 @@ internal sealed partial class LiftRoom : MonoBehaviour
     private void AddReadout(ExtractionKind kind, Material surround, Material glass, Material paint, bool manual)
     {
         var weighted = kind == ExtractionKind.Weighted;
+        var balanced = kind == ExtractionKind.Balanced;
+        var weightPrecision = kind == ExtractionKind.WeightPrecision;
         var tram = kind == ExtractionKind.Expiring;
         var chutes = kind == ExtractionKind.ConveyorChutes;
         var position = new Vector3(freightDeck ? LoadSize.x * 0.5f + 1.12f : Mathf.Min(3.35f, LoadSize.x * 0.5f + 0.55f), 2.05f,
             DeckZ - LoadSize.z * 0.5f - 0.82f);
-        if (kind == ExtractionKind.Balanced)
+        if (balanced)
             position.z -= CradleLoadingGap;
         if (tram)
             position = new Vector3(0, 4.10f, position.z);
@@ -243,8 +263,8 @@ internal sealed partial class LiftRoom : MonoBehaviour
         var housing = Node(machinery, weighted ? "Platform mass meter" : "Extraction terminal", position);
         // The text faces local -Z. Aim that face down the center of the loading approach.
         housing.localRotation = Quaternion.Euler(tram || chutes ? -6f : 0f, Mathf.Atan2(position.x, position.z + 5.8f) * Mathf.Rad2Deg, 0f);
-        var housingWidth = freightDeck ? 1.85f : chutes ? 2.9f : 3.3f;
-        var housingHeight = chutes ? 0.64f : weighted ? 1f : 1.46f;
+        var housingWidth = balanced ? 1.55f : freightDeck ? 1.85f : chutes ? 2.9f : 3.3f;
+        var housingHeight = balanced ? 0.54f : chutes ? 0.64f : weighted ? 1f : 1.46f;
         var caseMaterial = freightDeck ? WornMetal(new Color32(80, 75, 63, 255)) : surround;
         Box(housing, "Readout housing", Vector3.zero, new(housingWidth, housingHeight, 0.32f), caseMaterial, false);
         Box(housing, "Black meter glass", new(0, 0, -0.172f), new(housingWidth - 0.15f, housingHeight - 0.16f, 0.05f), glass, false);
@@ -271,7 +291,7 @@ internal sealed partial class LiftRoom : MonoBehaviour
             Box(machinery, "Terminal foot", new(position.x, 0.06f, position.z + 0.10f),
                 new(0.58f, 0.12f, 0.56f), surround, false);
         }
-        Lamp(new(0f, 0.57f, -0.58f), new Color(0.9f, 0.85f, 0.71f), 2.1f, housing).intensity = 0.32f;
+        Lamp(new(0f, balanced ? 0.32f : 0.57f, -0.58f), new Color(0.9f, 0.85f, 0.71f), 2.1f, housing).intensity = 0.32f;
         if (weighted)
         {
             var symbol = Node(housing, "Crate pictogram", new(-housingWidth * 0.5f + 0.24f, 0, -0.208f));
@@ -285,16 +305,30 @@ internal sealed partial class LiftRoom : MonoBehaviour
                 Quaternion.Euler(0, 0, 45f);
         }
 
-        readout = Text(housing, "Live load", new(weighted ? 0.19f : 0f, 0f, -0.21f),
-            chutes ? new Vector2(2.62f, 0.53f) : new Vector2(housingWidth - (weighted ? 0.49f : 0.32f), weighted ? 0.78f : 1.20f),
+        readout = Text(housing, "Live load", new(weighted ? 0.19f : 0f, weightPrecision ? -0.28f : 0f, -0.21f),
+            weightPrecision ? new Vector2(1.50f, 0.43f) :
+            balanced ? new Vector2(1.29f, 0.38f) : chutes ? new Vector2(2.62f, 0.53f) :
+                new Vector2(housingWidth - (weighted ? 0.49f : 0.32f), weighted ? 0.78f : 1.20f),
             weighted ? 3.2f : 3.1f);
+        if (balanced)
+            readout.text = string.Empty;
         if (!weighted || freightDeck)
         {
             readout.enableAutoSizing = true;
-            readout.fontSizeMin = chutes ? 0.9f : 1.65f;
-            readout.fontSizeMax = chutes ? 2.75f : 3.1f;
+            readout.fontSizeMin = weightPrecision ? 0.85f : chutes ? 0.9f : 1.65f;
+            readout.fontSizeMax = weightPrecision ? 3.5f : chutes ? 2.75f : 3.1f;
             if (chutes)
                 readout.overflowMode = TextOverflowModes.Ellipsis;
+        }
+        if (weightPrecision)
+        {
+            weightRangeReadout = Text(housing, "Required weight range", new(0f, 0.27f, -0.21f), new(1.50f, 0.39f), 2.7f);
+            weightRangeReadout.enableAutoSizing = true;
+            weightRangeReadout.fontSizeMin = 0.72f;
+            weightRangeReadout.fontSizeMax = 2.7f;
+            weightRangeReadout.overflowMode = TextOverflowModes.Truncate;
+            weightRangeReadout.color = new Color(0.76f, 0.84f, 0.65f);
+            readout.overflowMode = TextOverflowModes.Truncate;
         }
         readout.color = new Color(0.76f, 0.91f, 0.31f);
         if (!manual || !ExtractionPlan.HasConfirmableGoal(kind))
@@ -362,10 +396,32 @@ internal sealed partial class LiftRoom : MonoBehaviour
 
     internal void Display(string text, bool success = false)
     {
-        if (readout.text != text)
+        if (roomKind is not (ExtractionKind.Balanced or ExtractionKind.WeightPrecision) && readout.text != text)
             readout.text = text;
         readout.color = success ? new Color(0.48f, 0.98f, 0.35f) : new Color(0.76f, 0.91f, 0.31f);
     }
+
+    internal void DisplayBalancedGoal(int dollars)
+    {
+        if (BalancedReadoutGoal == dollars)
+            return;
+        BalancedReadoutGoal = dollars;
+        readout.text = dollars > 0 ? FormattableString.Invariant($"${dollars:N0}") : string.Empty;
+    }
+
+    internal void DisplayWeightPrecision(ExtractionPlan plan, float mass)
+    {
+        WeightReadoutMass = mass;
+        var lower = FormatPanelMass(plan.Minimum);
+        var range = plan.Minimum == plan.Maximum ? $"{lower} mass" : $"{lower}–{FormatPanelMass(plan.Maximum)} mass";
+        var measured = $"{FormatPanelMass(mass)} mass";
+        if (weightRangeReadout!.text != range)
+            weightRangeReadout.text = range;
+        if (readout.text != measured)
+            readout.text = measured;
+    }
+
+    private static string FormatPanelMass(float mass) => FormattableString.Invariant($"{(double)mass:0.##}");
 
     internal void Markers(float intensity)
     {
@@ -394,20 +450,41 @@ internal sealed partial class LiftRoom : MonoBehaviour
             return;
         var rise = ShaftRise(height);
         if (balance)
+        {
+            MoveBalancedCartBridge(rise);
             balance.MoveHeight(rise);
+        }
         else if (freightDeck)
+        {
+            // Loading protection ends when the platform moves. Loose cargo can hit the shaft.
+            foreach (var area in safeLoadAreas)
+                area.enabled = height == 0f;
             freightDeck!.MovePosition(platform.parent.TransformPoint(new Vector3(0f, rise, DeckZ)));
+        }
         else
             platform.localPosition = new Vector3(0f, rise, DeckZ);
-        // Discharge clears the deck so an upper-shaft casualty can fall back into the room.
-        deckCollider.enabled = balance || height < Travel;
-        foreach (var side in cargoGuards)
-            side.enabled = height == 0f;
+        if (!freightDeck)
+            deckCollider.enabled = balance || height < Travel;
         MoveFreightChains(rise);
         MovePneumaticLift(rise);
         MovePrecisionDrive(rise);
         MoveCrankTransmission(height);
         PositionCradleRopes();
+    }
+
+    internal void OpenFreightDischarge()
+    {
+        // Keep the physical deck through unloading, then clear the return path for riders.
+        deckCollider.enabled = false;
+        foreach (var guard in cargoGuards)
+            guard.enabled = false;
+    }
+
+    internal bool IsShipmentPosition(Vector3 world)
+    {
+        var local = machinery.InverseTransformPoint(world);
+        return float.IsFinite(local.sqrMagnitude) && Mathf.Abs(local.x) <= (tramRoot ? 18f : 7.6f) &&
+            Mathf.Abs(local.z) <= 7.6f && local.y >= -0.5f && local.y <= ShaftTop(roomKind) + 0.5f;
     }
 
     internal void UpdateBalance(float delta)
@@ -507,11 +584,13 @@ internal sealed partial class LiftRoom : MonoBehaviour
         return node;
     }
 
-    private BoxCollider SafeLoadArea(Transform frame, Vector3 size, float bottom)
+    private BoxCollider SafeLoadArea(Transform frame, Vector3 size, float bottom, bool protectsImpacts = true)
     {
         // Stock safe areas use the Cart tag without a PhysGrabCart parent.
-        var tag = Node(frame, "Extraction drop protection", new(0, bottom + size.y * 0.5f, 0)).gameObject;
-        tag.tag = "Cart";
+        var tag = Node(frame, protectsImpacts ? "Extraction drop protection" : "Frog safe area",
+            new(0, bottom + size.y * 0.5f, 0)).gameObject;
+        if (protectsImpacts)
+            tag.tag = "Cart";
         var trigger = tag.AddComponent<BoxCollider>();
         trigger.isTrigger = true;
         trigger.size = size;
@@ -537,10 +616,17 @@ internal sealed partial class LiftRoom : MonoBehaviour
     private void OnDestroy()
     {
         EndWarning();
+        ReleaseQuantityTube();
+        ReleaseBagGuide(carrierBag, carrierBagCollisions);
+        ReleaseBagGuide(inspectionConveyorBag, inspectionBagCollisions);
+        foreach (var delivery in cartReturns)
+            delivery.Restore();
         foreach (var area in safeLoadAreas)
             ExtractionFrogSafety.RemoveArea(area);
         if (drawerSlideMaterial)
             Object.Destroy(drawerSlideMaterial);
+        if (valueSlideMaterial)
+            Object.Destroy(valueSlideMaterial);
         foreach (var mesh in machineryMeshes)
             Object.Destroy(mesh);
         foreach (var texture in roomTextures)

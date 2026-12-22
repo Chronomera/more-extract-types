@@ -64,7 +64,7 @@ internal sealed class BaggagePassengerEjection : MonoBehaviour
         }
     }
 
-    internal void Advance(float displacement, float exitPlane)
+    internal void Advance(float displacement, float exitPlane, Transform outlet)
     {
         if (!boarded || !HasAuthority)
             return;
@@ -79,7 +79,7 @@ internal sealed class BaggagePassengerEjection : MonoBehaviour
             }
             else if (ReachedExit(head.Hold.Car, displacement, exitPlane))
             {
-                Throw(head.Hold, Apron(head.Hold.Car, exitPlane, head.Slot), living: false);
+                Throw(head.Hold, outlet, head.Slot, living: false);
                 heads.RemoveAt(i);
             }
             else
@@ -95,7 +95,7 @@ internal sealed class BaggagePassengerEjection : MonoBehaviour
                 riders.RemoveAt(i);
                 continue;
             }
-            var landing = Apron(rider.Hold.Car, exitPlane, rider.Slot);
+            var landing = transform.InverseTransformPoint(outlet.position + outlet.forward * 2.5f - transform.forward * 0.9f);
             if (Dead(rider.Avatar) || Disabled(rider.Avatar))
             {
                 Restore(rider.Hold);
@@ -110,7 +110,7 @@ internal sealed class BaggagePassengerEjection : MonoBehaviour
                 HoldTumble(rider.Tumble, 1.3f);
                 rider.Tumble.DisableCustomGravity(FlightBeforeFatalFallback);
                 rider.Tumble.OverrideDisableLookAtCamera(FlightBeforeFatalFallback);
-                Throw(rider.Hold, landing, living: true);
+                Throw(rider.Hold, outlet, rider.Slot, living: true);
                 flights.Add(new(rider.Avatar, rider.Tumble, landing, Time.time, false));
                 riders.RemoveAt(i);
             }
@@ -182,17 +182,17 @@ internal sealed class BaggagePassengerEjection : MonoBehaviour
 
     private void WaitForHead(PlayerAvatar avatar, Vector3 apron) => recoveries.Add(new(avatar, apron, Time.time + 4f));
 
-    private void Throw(CarriedBody hold, Vector3 apron, bool living)
+    private void Throw(CarriedBody hold, Transform outlet, int slot, bool living)
     {
         Restore(hold);
-        var height = living ? 1.35f : 0.72f;
-        hold.Physical.Teleport(transform.TransformPoint(apron + Vector3.up * height), hold.Body.rotation);
+        var offset = outlet.right * ((slot % 3 - 1) * 0.13f) + outlet.forward * (slot / 3 % 3 * 0.18f);
+        hold.Physical.Teleport(outlet.position + offset, hold.Body.rotation);
         hold.Physical.OverrideGrabForceZero();
         if (hold.Body.isKinematic)
             return;
         hold.Body.linearVelocity = living
-            ? -transform.right * 4.7f - transform.forward * 4.9f + transform.up * 2.7f
-            : -transform.right * 2.8f - transform.forward * 3.6f + transform.up * 1.4f;
+            ? outlet.forward * 5.4f - transform.forward * 2.9f + transform.up * 2.7f
+            : outlet.forward * 3.6f - transform.forward * 1.9f + transform.up * 1.4f;
         hold.Body.angularVelocity = living ? transform.right * 7f + transform.forward * 5f : transform.right * 4f;
         hold.Body.WakeUp();
     }
@@ -261,14 +261,6 @@ internal sealed class BaggagePassengerEjection : MonoBehaviour
 
     private static bool ReachedExit(Carriage carriage, float displacement, float exitPlane) =>
         carriage.Frame.localPosition.x + displacement + carriage.HalfWidth >= exitPlane;
-
-    private static Vector3 Apron(Carriage carriage, float exitPlane, int slot)
-    {
-        // Start on the room side of both the trailing end and the front door wall at the exact crossing.
-        var x = exitPlane - 2f * carriage.HalfWidth - 0.55f - slot % 3 * 0.68f;
-        var z = LiftRoom.DeckZ - 2.75f - slot / 3 % 3 * 0.64f;
-        return new Vector3(x, 0f, z);
-    }
 
     private void OnDisable() => Clear();
 

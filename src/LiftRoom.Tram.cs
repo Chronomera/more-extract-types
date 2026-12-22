@@ -7,6 +7,7 @@ internal sealed partial class LiftRoom
 {
     private readonly List<TramCar> tramCars = new();
     private Transform? tramRoot;
+    private Rigidbody? tramBody;
     private BaggagePassengerEjection? passengers;
     private bool tramPassengersCaptured;
     private const float TrackTravel = 15.8f;
@@ -21,6 +22,35 @@ internal sealed partial class LiftRoom
 
     internal int TramCarCount => tramCars.Count;
     internal Transform TramFrame(int index) => tramCars[index].Frame;
+    internal bool TramCarReachedTunnel(int index)
+    {
+        var car = tramCars[index];
+        return car.Frame.localPosition.x + tramRoot!.localPosition.x - car.Width * 0.5f >= TramExitPlane;
+    }
+
+    private void BuildTramSideWall(int side, Material wall)
+    {
+        const float halfOpening = 1.92f;
+        const float clearance = 3.08f;
+        var x = side * 7.35f;
+        var front = DeckZ - halfOpening;
+        var back = DeckZ + halfOpening;
+        if (side > 0)
+        {
+            var left = TramCartPickup.z - CartOpeningHalfWidth;
+            var right = TramCartPickup.z + CartOpeningHalfWidth;
+            ShellBox("Side wall before cart passage", new(x, 2.5f, (left - 7.5f) * 0.5f),
+                new(0.3f, 5f, left + 7.5f), wall);
+            ShellBox("Side wall between cart and rail passages", new(x, 2.5f, (right + front) * 0.5f),
+                new(0.3f, 5f, front - right), wall);
+            ShellBox("Side wall above cart passage", new(x, (5f + CartOpeningHeight) * 0.5f, TramCartPickup.z),
+                new(0.3f, 5f - CartOpeningHeight, 2f * CartOpeningHalfWidth), wall);
+        }
+        else
+            ShellBox("Side wall before tunnel", new(x, 2.5f, (front - 7.5f) * 0.5f), new(0.3f, 5f, front + 7.5f), wall);
+        ShellBox("Side wall beyond tunnel", new(x, 2.5f, (back + 7.5f) * 0.5f), new(0.3f, 5f, 7.5f - back), wall);
+        ShellBox("Side wall above tunnel", new(x, (clearance + 5f) * 0.5f, DeckZ), new(0.3f, 5f - clearance, 2f * halfOpening), wall);
+    }
 
     private void BuildBaggageTram(bool shared, Material trim, Material dark, Material lens)
     {
@@ -28,7 +58,15 @@ internal sealed partial class LiftRoom
         var brass = Material(new Color32(179, 138, 62, 255));
         var floor = Material(new Color32(64, 54, 46, 255));
         var red = Material(new Color32(172, 57, 42, 255), true);
+        // Keep the shared bag and passenger launch point even though the wall trim has been removed.
+        TramOutlet = Node(machinery, "Tram return outlet", new(6.55f, 1.22f, DeckZ - 2.26f));
+        TramOutlet.localRotation = Quaternion.LookRotation(new Vector3(-1f, 0f, -0.30f));
+        var opening = BigBagDiameter();
         tramRoot = Node(machinery, "Baggage tram", new(0, 0, DeckZ));
+        tramBody = tramRoot.gameObject.AddComponent<Rigidbody>();
+        tramBody.isKinematic = true;
+        tramBody.useGravity = false;
+        tramBody.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
         var width = LoadSize.x + 0.28f;
         const float front = -1.67f;
         const float back = 1.67f;
@@ -44,6 +82,8 @@ internal sealed partial class LiftRoom
             Box(frame, "Curved roof center", new(0, 2.98f, 0), new(width + 0.06f, 0.21f, 3.36f), enamel);
             Box(frame, "Roof fascia", new(0, 2.72f, front), new(width - 0.04f, 0.42f, 0.21f), enamel);
             Box(frame, "Carriage back", new(0, 1.485f, back), new(interiorWidth, 2.84f, 0.18f), enamel);
+            Box(frame, "Rear cargo ejector", new(-width * 0.5f - 0.07f, 1.14f, -0.91f), new(0.14f, opening + 0.17f, opening + 0.17f), brass, false);
+            Box(frame, "Rear ejector recess", new(-width * 0.5f - 0.15f, 1.14f, -0.91f), new(0.09f, opening, opening), dark, false);
             Box(frame, "Loading sill", new(0, 0.0375f, front - 0.09f), new(interiorWidth - 0.04f, 0.075f, 0.24f), brass);
             Box(frame, "Numberplate mount", new(0, 2.48f, front - 0.12f), new(width - 0.36f, 0.30f, 0.10f), dark, false);
             var ownership = Text(frame, "Carriage ownership", new(0, 2.48f, front - 0.18f), new(width - 0.40f, 0.28f), 2.35f);
@@ -75,7 +115,7 @@ internal sealed partial class LiftRoom
         foreach (var side in new[] { -1, 1 })
         {
             var end = side * TramExitPlane;
-            Box(transform, "Rail tunnel darkness", new(end, 1.48f, DeckZ), new(0.09f, 3.08f, 3.72f), dark);
+            Box(transform, "Rail tunnel darkness", new(end, 1.48f, DeckZ), new(0.09f, 3.08f, 3.72f), dark, false);
             Box(transform, "Rail tunnel head beam", new(side * 6.78f, 3.23f, DeckZ), new(0.93f, 0.42f, 4.20f), trim);
             foreach (var wall in new[] { -1, 1 })
                 Box(transform, "Rail tunnel return", new(side * 6.78f, 1.61f, DeckZ + wall * 1.97f), new(0.98f, 3.23f, 0.28f), trim);
@@ -100,8 +140,6 @@ internal sealed partial class LiftRoom
         }
         MoveTram(0f);
     }
-
-    internal Vector3 CargoOffset(float distance) => tramRoot ? transform.right * TramDistance(distance) : transform.up * distance;
 
     private static float TramDistance(float elapsed) => TrackTravel * Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0.80f, Travel, elapsed));
 
@@ -132,20 +170,20 @@ internal sealed partial class LiftRoom
                     new Vector3(car.Safety.size.x, TramClearanceHeight, LoadSize.z), (car.Width + 0.06f) * 0.5f)).ToArray();
             passengers!.Begin(boarding);
         }
-        tramRoot!.localPosition = new Vector3(move, 0, DeckZ);
+        tramBody!.MovePosition(machinery.TransformPoint(new Vector3(move, 0, DeckZ)));
         if (passengers)
-            passengers!.Advance(move, TramExitPlane);
-        foreach (var car in tramCars)
+            passengers!.Advance(move, TramExitPlane, TramOutlet);
+        for (var i = 0; i < tramCars.Count; i++)
         {
+            var car = tramCars[i];
             if (move > 0f)
             {
                 if (!car.InTransit)
                 {
-                    foreach (var collider in car.Frame.GetComponentsInChildren<Collider>())
-                        collider.enabled = false;
+                    car.Safety.enabled = false;
                     car.InTransit = true;
                 }
-                if (car.Frame.localPosition.x + move - car.Width * 0.5f > TramExitPlane)
+                if (TramCarReachedTunnel(i))
                     car.Frame.gameObject.SetActive(false);
             }
         }

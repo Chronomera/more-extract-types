@@ -23,7 +23,7 @@ internal sealed partial class LiftRoom
         AccessTools.FieldRefAccess<PhysGrabber, int>("grabRevision");
     private readonly List<Drawer> drawers = new();
     private readonly List<DrawerSlot> drawerSlots = new();
-    private readonly List<ValuableItem> drawerContents = new(3);
+    private readonly List<ValuableItem> drawerContents = new(1);
     private readonly Collider[] drawerHits = new Collider[48];
     private PhysicsMaterial? drawerSlideMaterial;
     private int activeDrawerSlot = -1;
@@ -37,6 +37,7 @@ internal sealed partial class LiftRoom
     internal int SeatedDrawerMask => drawerSlots.Select((slot, index) => slot.Drawer is null ? 0 : 1 << index).Sum();
     internal int ReadyDrawerMask { get; private set; }
     internal int CompletedDrawerMask { get; private set; }
+    internal int InFlightDrawerMask { get; private set; }
     internal Transform ConveyorRecovery { get; private set; } = null!;
     internal Transform ConveyorThroat { get; private set; } = null!;
 
@@ -83,6 +84,7 @@ internal sealed partial class LiftRoom
         DrawerRejection = null;
         InitializeDrawerHomes();
         InitializeDrawerRecipes();
+        RefreshDrawerRequests();
         foreach (var drawer in drawers)
         {
             if (!drawer.Physical || !drawer.Body || !drawer.Frame.gameObject.activeSelf)
@@ -227,7 +229,7 @@ internal sealed partial class LiftRoom
             drawer.Physical.Teleport(seat, direction);
             drawer.BeamHolder = null;
         }
-        if (!holder || drawer.IsSettling || (activeDrawerSlot >= 0 && drawerSlots[activeDrawerSlot] == slot))
+        if (!holder || drawer.IsSettling || (InFlightDrawerMask & (1 << drawerSlots.IndexOf(slot))) != 0)
         {
             drawer.BeamHolder = null;
             return;
@@ -313,24 +315,29 @@ internal sealed partial class LiftRoom
         var slot = drawerSlots[index];
         var drawer = slot.Drawer!;
         activeDrawerSlot = index;
+        InFlightDrawerMask |= 1 << index;
         ReadyDrawerMask = 0;
         DrawerHolder(drawer)?.OverrideGrabRelease(-1, 0.4f);
         RefreshDrawerControls(SeatedDrawerMask);
     }
 
-    internal void FinishDrawerShipment()
+    internal void FinishDrawerFeed()
     {
-        if (activeDrawerSlot < 0)
-            return;
-        CompletedDrawerMask |= 1 << activeDrawerSlot;
         activeDrawerSlot = -1;
-        MoveCabinet(1f);
+        MoveCabinet(0f);
+    }
+
+    internal void FinishDrawerShipment(int index, bool delivered)
+    {
+        if (delivered)
+            CompletedDrawerMask |= 1 << index;
+        InFlightDrawerMask &= ~(1 << index);
         RefreshDrawerControls(SeatedDrawerMask);
     }
 
     internal bool TryReadReadyDrawer(int index, List<ValuableItem> shipment)
     {
-        if (activeDrawerSlot >= 0 || !DrawerSocketAvailable(index) || drawerSlots[index].Drawer is not { } drawer ||
+        if (!CanFeedDrawer(index) || drawerSlots[index].Drawer is not { } drawer ||
             ReadDrawerContents(drawer) is not null || !MatchesDrawerRecipe(index))
             return false;
         shipment.AddRange(drawerContents);
@@ -350,12 +357,14 @@ internal sealed partial class LiftRoom
             var physical = drawerHits[i].GetComponentInParent<PhysGrabObject>();
             if (!physical || physical == drawer.Physical || drawerContents.Any(item => item.Physical == physical))
                 continue;
-            if (physical.grabbed || physical.grabbedLocal)
-                return "RELEASE THE CARGO";
             if (!ValuableData.TryRead(physical, out var valuable))
                 return "LOAD VALUABLES ONLY";
-            if (drawerContents.Count >= 2)
-                return "MAX 2 ITEMS PER DRAWER";
+            if (valuable.Dollars == 0)
+                return "ITEM HAS NO VALUE";
+            if (drawerContents.Count != 0)
+                return "ONE ITEM PER DRAWER";
+            if (!TryDrawerDimensions(physical.rb, out _))
+                return "ITEM TOO LARGE FOR DRAWER";
             foreach (var shape in physical.GetComponentsInChildren<Collider>())
             {
                 if (!shape.enabled || shape.isTrigger || shape.attachedRigidbody != physical.rb)

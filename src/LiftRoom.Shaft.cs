@@ -13,6 +13,7 @@ internal sealed partial class LiftRoom
     private const float FreightShaftTop = 14.20f;
     private const float GildedShaftTop = 35.70f;
     private const float FreightRise = 8.65f;
+    private const float FreightCargoHeight = FreightShaftTop - FreightRise - 0.12f;
     private const float GildedRise = 27.125f;
     private const float BalancedRise = 10.60f;
 
@@ -169,6 +170,7 @@ internal sealed partial class LiftRoom
         var approachEdge = fore - meterPocket;
         var shaftDepth = depth + meterPocket;
         var shaftZ = DeckZ - meterPocket * 0.5f;
+        var interior = ReturnsOnDeck ? DarkPassageMaterial() : dark;
         ShellBox("Ceiling over approach", new(0, Ceiling + 0.14f, (approachEdge - 7.5f) * 0.5f),
             new(RoomWidth, 0.28f, approachEdge + 7.5f), wall);
         ShellBox("Ceiling behind shaft", new(0, Ceiling + 0.14f, (aft + 7.5f) * 0.5f),
@@ -180,7 +182,7 @@ internal sealed partial class LiftRoom
             ShellBox("Shaft ceiling cheek", new(side * sideCenter, Ceiling + 0.15f, shaftZ),
                 new(sideWidth, 0.30f, shaftDepth), wall);
             Box(machinery, "Shaft side wall", new(side * (width * 0.5f + 0.225f), center, shaftZ),
-                new(0.28f, height, shaftDepth + 0.32f), dark);
+                new(0.28f, height, shaftDepth + 0.32f), interior);
             foreach (var z in new[] { fore + 0.73f, aft - 0.78f })
                 Box(machinery, "Shaft upright", new(side * (width * 0.5f + 0.022f), center, z),
                     new(0.11f, height, 0.14f), trim, false);
@@ -189,9 +191,9 @@ internal sealed partial class LiftRoom
         }
         var shellWidth = width + 0.71f;
         Box(machinery, "Shaft approach wall", new(0, center, approachEdge - 0.16f),
-            new(shellWidth, height, 0.28f), dark);
-        Box(machinery, "Shaft rear wall", new(0, center, aft + 0.16f), new(shellWidth, height, 0.28f), dark);
-        Box(machinery, "Shaft roof", new(0, top + 0.06f, shaftZ), new(shellWidth, 0.12f, shaftDepth + 0.6f), dark);
+            new(shellWidth, height, 0.28f), interior);
+        Box(machinery, "Shaft rear wall", new(0, center, aft + 0.16f), new(shellWidth, height, 0.28f), interior);
+        Box(machinery, "Shaft roof", new(0, top + 0.06f, shaftZ), new(shellWidth, 0.12f, shaftDepth + 0.6f), interior);
         shaftSeal = Node(machinery, "Closed extraction shaft seal", new(0, HatchPlane, shaftZ)).gameObject.AddComponent<BoxCollider>();
         shaftSeal.size = new Vector3(width, 0.12f, shaftDepth);
 
@@ -199,6 +201,7 @@ internal sealed partial class LiftRoom
         {
             case ExtractionKind.Weighted:
                 BuildFreightDoors(width, depth, metal, trim);
+                BuildWeightedShaftCollar(width, depth, trim);
                 break;
             case ExtractionKind.Quantity:
                 BuildPressureDoors(width, depth);
@@ -212,6 +215,26 @@ internal sealed partial class LiftRoom
             case ExtractionKind.Balanced:
                 BuildCradleGate(width, depth, trim);
                 break;
+        }
+    }
+
+    private void BuildWeightedShaftCollar(float width, float depth, Material trim)
+    {
+        // Leave running clearance around the deck while placing the physical throat at the marked load footprint.
+        const float frontClearance = 0.035f;
+        const float guardClearance = 0.19f;
+        const float thickness = 0.24f;
+        var openingWidth = WeightedDeckWidth + 2f * guardClearance;
+        var sideWidth = (width - openingWidth) * 0.5f;
+        var y = Ceiling + thickness * 0.5f;
+        foreach (var side in new[] { -1, 1 })
+        {
+            Box(machinery, "Weighted shaft side collar", new(side * (openingWidth + sideWidth) * 0.5f, y, DeckZ),
+                new(sideWidth, thickness, depth), trim);
+            var inside = WeightedDeckDepth * 0.5f + (side < 0 ? frontClearance : guardClearance);
+            var endDepth = depth * 0.5f - inside;
+            Box(machinery, "Weighted shaft end collar", new(0f, y, DeckZ + side * (inside + endDepth * 0.5f)),
+                new(openingWidth, thickness, endDepth), trim);
         }
     }
 

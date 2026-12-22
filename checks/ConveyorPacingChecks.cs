@@ -15,24 +15,13 @@ internal static class ConveyorPacingChecks
         {
             var x = (slot - 1.5f) * 2.06f;
             var arrival = ConveyorPacing.ShipmentDuration(x, outlet);
-            var first = ConveyorPacing.LanePosition(x, 0);
-            var last = ConveyorPacing.LanePosition(x, 1);
-            var atFirstLanding = ConveyorPacing.FirstReleaseSeconds + ConveyorPacing.LandSeconds;
-            Near(ConveyorPacing.ItemTime(atFirstLanding, 1), 0f, "Second item remains in the drawer through the first drop");
-            for (var item = 0; item < 2; item++)
-            {
-                var start = ConveyorPacing.LanePosition(x, item);
-                var onBelt = ConveyorPacing.RidePosition(start, outlet, ConveyorPacing.LandSeconds + 1f);
-                Near(onBelt - start, ConveyorPacing.BeltSpeed, "Cargo must travel at belt speed");
-            }
-            Near(ConveyorPacing.RidePosition(first, outlet, ConveyorPacing.ItemTime(arrival - 0.2f, 0)), outlet,
-                "First item must reach the outlet before the second");
-            Near(ConveyorPacing.RidePosition(last, outlet, ConveyorPacing.ItemTime(arrival - 0.2f, 1)), outlet - 0.12f,
-                "Second item must still be in transit before settlement");
-            Near(ConveyorPacing.RidePosition(last, outlet, ConveyorPacing.ItemTime(arrival, 1)), outlet,
-                "Shipment duration must end at final item arrival");
+            Near(ConveyorPacing.ItemTime(ConveyorPacing.ReleaseSeconds * 0.5f), 0f, "Trapdoors hold the item until the release cue");
+            Near(ConveyorPacing.ItemTime(ConveyorPacing.ReleaseSeconds + ConveyorPacing.LandSeconds), ConveyorPacing.LandSeconds,
+                "The shipment begins its belt ride after the landing window");
+            Near((ConveyorPacing.ItemTime(arrival) - ConveyorPacing.LandSeconds) * ConveyorPacing.BeltSpeed,
+                outlet - x, "The full shipment duration covers the slot-to-outlet distance at belt speed");
         }
-        Console.WriteLine("Conveyor checks passed for idle belt wrap, staggered drops, matched ride speed and outlet timing in all four slots.");
+        Console.WriteLine("Conveyor checks passed for idle belt wrap, single-item release and outlet timing in all four slots.");
     }
 
     private static void Near(float actual, float expected, string check)

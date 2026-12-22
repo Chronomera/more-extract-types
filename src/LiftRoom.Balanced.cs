@@ -25,6 +25,8 @@ internal sealed partial class LiftRoom
     private Transform? crankDriveWheel;
     private int crankTick;
     private int crankActor;
+    private Transform? cartBridge;
+    private Vector3 cartBridgeRest;
 
     private void BuildBalancedFloor(Material floor, Material paint)
     {
@@ -75,6 +77,12 @@ internal sealed partial class LiftRoom
         Guard(new(RampCenterX + RampInnerRadius, 0f, openingNear), new(RampCenterX + RampInnerRadius, 0f, RampCenterZ), 2, joinedStart: true);
         Box(transform, "Loading walkway edge stripe", new(0f, 0.01f, pitFront - 0.15f),
             new(PitHalfWidth * 2f, 0.018f, 0.18f), paint, false);
+        var bridge = new Vector3(0f, CradleRestY + 0.015f, pitFront + CradleLoadingGap - 0.045f) -
+            new Vector3(0f, 0.015f, pitFront - 0.075f);
+        cartBridgeRest = new Vector3(0f, -0.032f, pitFront - 0.075f) + bridge * 0.5f;
+        cartBridge = Box(transform, "Retracting loading bridge", cartBridgeRest,
+            new(1.84f, 0.065f, bridge.magnitude), paint);
+        cartBridge.localRotation = Quaternion.LookRotation(bridge);
         Lamp(new(-3.78f, -2.8f, -1.65f), new Color(0.80f, 0.96f, 0.64f), 6.5f).intensity = 2.1f;
         Lamp(new(-4.72f, 2.25f, -4.28f), Surfaces.Light, 6f).intensity = 1.55f;
         BuildSpiralRamp(paint, railing);
@@ -106,6 +114,14 @@ internal sealed partial class LiftRoom
                 Box(transform, "Walkway rail post", Vector3.Lerp(from, to, (float)i / spans) + Vector3.up * 0.47f,
                     new(0.08f, 0.94f, 0.08f), railing);
         }
+    }
+
+    private void MoveBalancedCartBridge(float rise)
+    {
+        if (!cartBridge)
+            return;
+        var retract = Mathf.InverseLerp(0.04f, 0.65f, rise);
+        cartBridge!.localPosition = cartBridgeRest - Vector3.forward * (retract * 0.68f) - Vector3.up * (retract * 0.05f);
     }
 
     private void BuildSpiralRamp(Material tread, Material railing)

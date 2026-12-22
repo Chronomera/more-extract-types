@@ -362,15 +362,24 @@ internal sealed partial class LiftRoom
 
     private readonly record struct IrisBlade(Transform Pivot, Quaternion Closed);
 
+    private const float CradleLipWidth = 0.16f;
+    private const float CradleLipHeight = 0.14f;
+
     private void BuildSuspendedCradle(Material steel, Material paint, Material ropeColor)
     {
-        var x = LoadSize.x / 2f + 0.03f;
+        var halfWidth = LoadSize.x * 0.5f;
+        var halfDepth = LoadSize.z * 0.5f;
+        var x = halfWidth + 0.03f;
+        // The entrance is at negative Z. Join the far lip against the side lips without overlapping the corners.
+        Box(platform, "Cradle far lip", new(0f, CradleLipHeight * 0.5f, halfDepth - CradleLipWidth * 0.5f),
+            new(LoadSize.x - 2f * CradleLipWidth, CradleLipHeight, CradleLipWidth), paint);
         foreach (var side in new[] { -1, 1 })
         {
             var sideX = side * x;
-            var z = LoadSize.z / 2f - 0.23f;
-            Box(platform, "Cradle side beam", new(sideX - side * 0.095f, 0.07f, 0),
-                new(0.16f, 0.14f, LoadSize.z), paint, false);
+            var z = halfDepth - 0.23f;
+            Box(platform, side < 0 ? "Cradle left lip" : "Cradle right lip",
+                new(side * (halfWidth - CradleLipWidth * 0.5f), CradleLipHeight * 0.5f, 0f),
+                new(CradleLipWidth, CradleLipHeight, LoadSize.z), paint);
             Box(machinery, "Cradle overhead gantry", new(sideX, BalancedShaftTop - 0.37f, DeckZ),
                 new(0.47f, 0.42f, LoadSize.z + 0.64f), steel, false);
             foreach (var end in new[] { -1, 1 })
@@ -444,6 +453,11 @@ internal sealed partial class LiftRoom
 
     internal void ShowMeasuredValue(ExtractionPlan plan, LoadSummary load)
     {
+        if (roomKind == ExtractionKind.WeightPrecision)
+        {
+            DisplayWeightPrecision(plan, plan.Measure(load));
+            return;
+        }
         if (!sightFluid || !sightLower || !sightUpper || !sightValue)
             return;
         var maximum = Mathf.Max(plan.Maximum * 1.28f, plan.Target * 1.28f, 1f);

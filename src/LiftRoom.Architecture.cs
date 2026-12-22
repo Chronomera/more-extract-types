@@ -57,6 +57,7 @@ internal sealed partial class LiftRoom
 
     private void BuildArchitecture(Region region, Material trim, Material accent)
     {
+        var start = transform.childCount;
         var diffuser = Material(Surfaces.Light, true);
         switch (region)
         {
@@ -73,7 +74,43 @@ internal sealed partial class LiftRoom
                 BuildManorWalls(trim, accent, diffuser);
                 break;
         }
+        if (roomKind == ExtractionKind.Expiring)
+            ClearTramCartWallFinishes(start);
         Lamp(new(0, 3.65f, -5.7f), Surfaces.Light, 8.5f).intensity = 1.05f;
+    }
+
+    private void ClearTramCartWallFinishes(int start)
+    {
+        // Keep the map's paneling on either side of the cutout and above its header.
+        var openingLeft = TramCartPickup.z - CartOpeningHalfWidth;
+        var openingRight = TramCartPickup.z + CartOpeningHalfWidth;
+        var end = transform.childCount;
+        for (var i = start; i < end; i++)
+        {
+            var finish = transform.GetChild(i);
+            var at = finish.localPosition;
+            var half = finish.localScale * 0.5f;
+            if (at.x < 6.85f || at.y - half.y >= CartOpeningHeight ||
+                at.z - half.z >= openingRight || at.z + half.z <= openingLeft ||
+                !finish.TryGetComponent<MeshRenderer>(out var render))
+                continue;
+            var left = at.z - half.z;
+            var right = at.z + half.z;
+            var bottom = at.y - half.y;
+            var top = at.y + half.y;
+            Section(left, Mathf.Min(right, openingLeft), bottom, top);
+            Section(Mathf.Max(left, openingRight), right, bottom, top);
+            Section(Mathf.Max(left, openingLeft), Mathf.Min(right, openingRight), CartOpeningHeight, top);
+            finish.gameObject.SetActive(false);
+
+            void Section(float from, float to, float low, float high)
+            {
+                if (to - from <= 0.002f || high - low <= 0.002f)
+                    return;
+                ShellBox(finish.name, new(at.x, (low + high) * 0.5f, (from + to) * 0.5f),
+                    new(half.x * 2f, high - low, to - from), render.sharedMaterial, false);
+            }
+        }
     }
 
     private void BuildStationWalls(Material trim, Material accent, Material diffuser)

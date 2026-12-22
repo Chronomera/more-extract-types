@@ -13,14 +13,53 @@ internal sealed partial class LiftRoom
     private const float RollerRadius = 0.079f;
 
     private readonly List<Transform> cabinetCleats = new();
+    private readonly HashSet<Rigidbody> conveyorBodies = new();
+    private readonly List<PhysGrabObject> conveyorArrivals = new();
+    private Collider[] conveyorCargoHits = new Collider[32];
     private int remoteDrawerSlot = -1;
     private int remoteDrawer = -1;
 
     internal int ActiveDrawerSlot => activeDrawerSlot;
+    internal IReadOnlyList<PhysGrabObject> ConveyorArrivals => conveyorArrivals;
     internal int ShippingDrawer => activeDrawerSlot >= 0 && drawerSlots[activeDrawerSlot].Drawer is { } drawer
         ? drawers.IndexOf(drawer) : -1;
     internal float DrawerShipmentDuration => ConveyorPacing.ShipmentDuration(
         drawerSlots[Mathf.Max(0, Mathf.Max(activeDrawerSlot, remoteDrawerSlot))].Position.x, CargoOutletX);
+    internal float ConveyorDuration(int slot) => ConveyorPacing.ShipmentDuration(drawerSlots[slot].Position.x, CargoOutletX);
+
+    internal bool CanFeedDrawer(int index)
+    {
+        if (activeDrawerSlot >= 0 || !DrawerSocketAvailable(index) || drawerSlots[index].Drawer is null)
+            return false;
+
+        // Include approaching cargo as well as the landing footprint below the drawer.
+        var center = machinery.TransformPoint(new Vector3(drawerSlots[index].Position.x - 0.45f, BeltHeight + 0.42f, DrawerSlotZ));
+        var count = FindConveyorContacts(center, new Vector3(1.16f, 0.42f, 0.54f));
+        for (var i = 0; i < count; i++)
+            if (conveyorCargoHits[i].attachedRigidbody && !conveyorCargoHits[i].transform.IsChildOf(transform))
+                return false;
+        return true;
+    }
+
+    internal bool PassedDrawerFloor(int slot, PhysGrabObject item)
+    {
+        var point = machinery.InverseTransformPoint(item.rb.worldCenterOfMass);
+        return Mathf.Abs(point.x - drawerSlots[slot].Position.x) < 0.80f &&
+            Mathf.Abs(point.z - DrawerSlotZ) < 0.52f && point.y >= BeltHeight - 0.08f && point.y < DrawerSlotY - 0.10f;
+    }
+
+    internal bool TryMeasureBeltProgress(PhysGrabObject item, out float along)
+    {
+        var point = machinery.InverseTransformPoint(item.rb.worldCenterOfMass);
+        along = point.x;
+        return point.x >= BeltStart - 0.15f && point.x <= CargoOutletX &&
+            point.y >= BeltHeight - 0.15f && point.y <= BeltHeight + 0.76f && Mathf.Abs(point.z - DrawerSlotZ) <= 0.57f;
+    }
+
+    internal void AnimateDrawerFeed(float seconds)
+    {
+        MoveCabinet(activeDrawerSlot < 0 ? 0f : Mathf.Clamp01(seconds / DrawerShipmentDuration));
+    }
 
     private void BuildCabinet(Material dark, Material paint, Material lens, bool shared)
     {
@@ -59,7 +98,7 @@ internal sealed partial class LiftRoom
             var x = (i - 1.5f) * 2.06f;
             var seat = new Vector3(x, DrawerSlotY, DrawerSlotZ);
             var position = new Vector3(x, 0.63f, CabinetFront);
-            Box(machinery, "Cabinet inspection glass", position, new(1.89f, 0.86f, 0.035f), glass);
+            Box(machinery, "Cabinet inspection glass", position, new(1.89f, 0.86f, 0.035f), glass, false);
             foreach (var side in new[] { -1, 1 })
                 Box(machinery, "Inspection window glazing bead", position + new Vector3(side * 0.962f, 0f, -0.02f),
                     new(0.075f, 0.91f, 0.092f), grip, false);
@@ -148,7 +187,13 @@ internal sealed partial class LiftRoom
         var length = BeltEnd - BeltStart;
         var x = (BeltEnd + BeltStart) * 0.5f;
         Box(machinery, "Cabinet drive bed", new(x, BeltHeight - 0.16f, DrawerSlotZ), new(length + 0.04f, 0.29f, 1.21f), steel);
-        Box(machinery, "Cabinet belt", new(x, BeltHeight - 0.026f, DrawerSlotZ), new(length, 0.052f, 1.08f), dark);
+        Box(machinery, "Cabinet belt", new(x, BeltHeight - 0.026f, DrawerSlotZ), new(length, 0.052f, 1.08f), dark)
+            .GetComponent<BoxCollider>().sharedMaterial = drawerSlideMaterial;
+        var transfer = Node(machinery, "Belt transfer", new(x, 0f, DrawerSlotZ));
+        SafeLoadArea(transfer, new Vector3(length, 1.56f, 1.08f), BeltHeight - 0.06f);
+        foreach (var side in new[] { -1, 1 })
+            Box(machinery, "Belt edge rail", new(x, BeltHeight + 0.07f, DrawerSlotZ + side * 0.575f),
+                new(length, 0.14f, 0.07f), steel);
         var count = Mathf.FloorToInt(length / 0.23f);
         for (var i = 0; i < count; i++)
         {
@@ -164,7 +209,7 @@ internal sealed partial class LiftRoom
         foreach (var side in new[] { -1, 1 })
             Box(ConveyorThroat, "Shutter channel", new(0, 0.33f, side * 0.62f), new(0.27f, 0.97f, 0.125f), grip);
         Box(ConveyorThroat, "Shutter housing", new(0, 0.99f, 0), new(0.46f, 0.74f, 1.41f), steel);
-        Box(ConveyorThroat, "Outfeed casing", new(0.40f, 0.54f, 0), new(0.30f, 0.98f, 1.42f), dark);
+        Box(ConveyorThroat, "Outfeed casing", new(0.40f, 0.54f, 0), new(0.30f, 0.98f, 1.42f), dark, false);
         conveyorShutter = Node(ConveyorThroat, "Roll-up outlet shutter", Vector3.zero);
         for (var i = 0; i < 7; i++)
             Box(conveyorShutter, "Interlocking steel slat", new(0, 0.049f + i * 0.087f, 0),
@@ -196,9 +241,8 @@ internal sealed partial class LiftRoom
         foreach (var drawer in drawers)
             for (var lane = 0; lane < drawer.Hinges.Length; lane++)
             {
-                var time = drawer == active ? ConveyorPacing.ItemTime(seconds, lane) : 0f;
-                var open = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.035f, ConveyorPacing.AlignSeconds, time)) *
-                    Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(ConveyorPacing.LandSeconds, ConveyorPacing.LandSeconds + 0.28f, time));
+                var time = drawer == active ? ConveyorPacing.ItemTime(seconds) : 0f;
+                var open = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.035f, ConveyorPacing.AlignSeconds, time));
                 drawer.Hinges[lane].localRotation = Quaternion.Euler(0f, 0f, (2f * lane - 1f) * 91f * open);
             }
         for (var i = 0; i < drawerSlots.Count; i++)
@@ -225,27 +269,78 @@ internal sealed partial class LiftRoom
         }
     }
 
-    internal Vector3 CargoPosition(Vector3 origin, float progress, int order = 0)
+    internal void AdvanceConveyorCargo(float seconds)
     {
-        if (iris.Count != 0)
-            return GildedCargoPosition(origin, progress);
-        if (drawers.Count == 0)
-            return origin + (tramRoot ? CargoOffset(progress) : transform.up * ShaftRise(progress));
-
-        var local = machinery.InverseTransformPoint(origin);
-        var slot = drawerSlots.OrderBy(value => Mathf.Abs(value.Position.x - local.x)).First().Position;
-        var seconds = progress / Travel * ConveyorPacing.ShipmentDuration(slot.x, CargoOutletX);
-        var phase = ConveyorPacing.ItemTime(seconds, order);
-        var lane = new Vector3(ConveyorPacing.LanePosition(slot.x, order), local.y, slot.z);
-        var belt = new Vector3(lane.x, BeltHeight + Mathf.Max(0.05f, local.y - slot.y - 0.08f), slot.z);
-        if (phase <= ConveyorPacing.AlignSeconds)
-            return machinery.TransformPoint(Vector3.Lerp(local, lane, Mathf.SmoothStep(0f, 1f, phase / ConveyorPacing.AlignSeconds)));
-        if (phase <= ConveyorPacing.LandSeconds)
+        if (activeDrawerSlot >= 0 && drawerSlots[activeDrawerSlot].Drawer is { } drawer &&
+            seconds >= ConveyorPacing.ReleaseSeconds && seconds <= ConveyorPacing.ReleaseSeconds + ConveyorPacing.LandSeconds)
         {
-            var fall = Mathf.InverseLerp(ConveyorPacing.AlignSeconds, ConveyorPacing.LandSeconds, phase);
-            return machinery.TransformPoint(Vector3.Lerp(lane, belt, fall * fall));
+            // A sleeping valuable may not wake when a hinged collider moves under a docked drawer.
+            var slotCenter = drawer.Frame.TransformPoint(new Vector3(0f, 0.26f, 0f));
+            var drawerCount = Physics.OverlapBoxNonAlloc(slotCenter, new Vector3(0.55f, 0.32f, 0.37f), drawerHits,
+                drawer.Frame.rotation, Physics.AllLayers, QueryTriggerInteraction.Ignore);
+            for (var i = 0; i < drawerCount; i++)
+            {
+                var body = drawerHits[i].attachedRigidbody;
+                if (body && !body.isKinematic && body != drawer.Body)
+                {
+                    body.WakeUp();
+                    if (body.TryGetComponent<PhysGrabObject>(out var physical))
+                        ValuableData.ProtectRide(physical);
+                }
+            }
         }
-        belt.x = ConveyorPacing.RidePosition(belt.x, CargoOutletX, phase);
-        return machinery.TransformPoint(belt);
+        conveyorArrivals.Clear();
+        conveyorBodies.Clear();
+        // Admit cargo at the face of the outlet, where the shutter channels start.
+        // Waiting until it clears the housing can let two pairs pile up in front of the shutter.
+        var outletCenter = ConveyorThroat.TransformPoint(new Vector3(0.14f, 0.39f, 0f));
+        var outletCount = FindConveyorContacts(outletCenter, new Vector3(0.30f, 0.47f, 0.55f));
+        for (var i = 0; i < outletCount; i++)
+        {
+            var body = conveyorCargoHits[i].attachedRigidbody;
+            if (body && !body.isKinematic && conveyorBodies.Add(body) && body.TryGetComponent<PhysGrabObject>(out var physical))
+                conveyorArrivals.Add(physical);
+        }
+
+        conveyorBodies.Clear();
+        var center = machinery.TransformPoint(new Vector3((BeltStart + BeltEnd) * 0.5f, BeltHeight + 0.40f, DrawerSlotZ));
+        var half = new Vector3((BeltEnd - BeltStart) * 0.5f, 0.50f, 0.55f);
+        var count = FindConveyorContacts(center, half);
+
+        for (var i = 0; i < count; i++)
+        {
+            var collider = conveyorCargoHits[i];
+            if (!collider || collider.transform.IsChildOf(transform) || !collider.attachedRigidbody ||
+                !conveyorBodies.Add(collider.attachedRigidbody))
+                continue;
+            var body = collider.attachedRigidbody;
+            if (body.isKinematic || !body.TryGetComponent<PhysGrabObject>(out var physical))
+                continue;
+            var local = machinery.InverseTransformPoint(body.worldCenterOfMass);
+            if (local.y < BeltHeight - 0.06f || Mathf.Abs(local.z - DrawerSlotZ) > 0.55f)
+                continue;
+            ValuableData.ProtectRide(physical);
+            if (local.y > BeltHeight + 0.73f)
+                continue;
+            if (local.x < BeltStart)
+                continue;
+            var alongBelt = Vector3.Dot(body.linearVelocity, machinery.right);
+            var drive = Mathf.Clamp(ConveyorPacing.BeltSpeed - alongBelt, -0.24f, 0.24f);
+            body.AddForce(machinery.right * drive, ForceMode.VelocityChange);
+        }
     }
+
+    private int FindConveyorContacts(Vector3 center, Vector3 half)
+    {
+        var count = Physics.OverlapBoxNonAlloc(center, half, conveyorCargoHits, machinery.rotation,
+            Physics.AllLayers, QueryTriggerInteraction.Ignore);
+        while (count == conveyorCargoHits.Length)
+        {
+            conveyorCargoHits = new Collider[conveyorCargoHits.Length * 2];
+            count = Physics.OverlapBoxNonAlloc(center, half, conveyorCargoHits, machinery.rotation,
+                Physics.AllLayers, QueryTriggerInteraction.Ignore);
+        }
+        return count;
+    }
+
 }

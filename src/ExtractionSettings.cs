@@ -74,6 +74,7 @@ internal sealed class ExtractionSettings
     internal bool AllowsBonus => enabled.Value && mode.Value is ReplacementMode.BonusOnly or ReplacementMode.All;
     internal int MinimumStandard => minimumStandard.Value;
     internal bool Debug => debug.Value;
+    internal int MinimumQuantity => minQuantity.Value;
     internal BalanceSettings Balanced { get; }
     internal ExpiringSettings Expiring { get; }
 

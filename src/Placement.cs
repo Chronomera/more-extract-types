@@ -50,14 +50,27 @@ internal static class Placement
                 return;
             }
 
-            if (!Plugin.Settings.AllowsBonus || (SemiFunc.IsMultiplayer() && !RivalsLiftNetwork.CanPlace) ||
+            if ((!Plugin.Settings.AllowsBonus && !Plugin.Settings.AllowsStandard) || (SemiFunc.IsMultiplayer() && !RivalsLiftNetwork.CanPlace) ||
                 !__instance.Level || !SemiFunc.RunIsLevel(__instance.Level) ||
                 !TileLook.TrySelect(__instance.Level, Plugin.GlobalDefault.Value, out var look) ||
                 (SemiFunc.IsMultiplayer() && !RivalsLiftNetwork.SupportsMap(look.Region)) ||
                 __instance.LevelParent.GetComponentInChildren<LiftRoom>(true) ||
                 __instance.Level.ConnectObject == null)
                 return;
-            TryPlace(__instance, look, inspection: false);
+            if (Plugin.Settings.AllowsStandard && (!SemiFunc.IsMultiplayer() || RivalsLiftNetwork.RequiredSettlement))
+            {
+                var required = Plugin.Settings.Choose(new ExtractionSelection(), bonus: false, MissionClock.Level,
+                    new System.Random(Guid.NewGuid().GetHashCode()),
+                    kind => !SemiFunc.IsMultiplayer() || kind == ExtractionKind.StandardQuota || RivalsLiftNetwork.Supports(kind) &&
+                        (kind != ExtractionKind.ConveyorChutes || RivalsLiftNetwork.RequiredDrawers));
+                if ((required is ExtractionKind.Expiring or ExtractionKind.Gilded or ExtractionKind.ConveyorChutes or
+                    ExtractionKind.Balanced or ExtractionKind.Weighted or ExtractionKind.Quantity or
+                    ExtractionKind.ValuePrecision or ExtractionKind.WeightPrecision) &&
+                    TryPlace(__instance, look, inspection: false, forced: required, required: true))
+                    return;
+            }
+            if (Plugin.Settings.AllowsBonus)
+                TryPlace(__instance, look, inspection: false);
         }
         catch (Exception error)
         {
@@ -67,7 +80,7 @@ internal static class Placement
         }
     }
 
-    private static bool TryPlace(LevelGenerator generator, TileLook look, bool inspection, ExtractionKind? forced = null)
+    private static bool TryPlace(LevelGenerator generator, TileLook look, bool inspection, ExtractionKind? forced = null, bool required = false)
     {
         if (GridField.GetValue(generator) is not object[,] tiles)
             return false;
@@ -123,7 +136,7 @@ internal static class Placement
         var installed = false;
         try
         {
-            installed = TryCandidates(generator, look, tiles, candidates, random, selected, inspection: false);
+            installed = TryCandidates(generator, look, tiles, candidates, random, selected, inspection: false, required);
             if (!installed && forced is null)
                 Plugin.Log.LogInfo($"No clear bonus room slot for {look.Name}.");
             return installed;
@@ -136,7 +149,7 @@ internal static class Placement
     }
 
     private static bool TryCandidates(LevelGenerator generator, TileLook look, object[,] tiles, List<Slot> candidates,
-        System.Random random, ExtractionKind kind, bool inspection)
+        System.Random random, ExtractionKind kind, bool inspection, bool required = false)
     {
         while (candidates.Count > 0)
         {
@@ -144,7 +157,7 @@ internal static class Placement
             var slot = candidates[index];
             candidates.RemoveAt(index);
             if ((!inspection || LiftRules.OnlyNeighbor(slot.X, slot.Y, tiles, Occupied) == slot.Neighbor) &&
-                Install(generator, slot, look, random, kind, inspection))
+                Install(generator, slot, look, random, kind, inspection, required))
                 return true;
         }
         return false;
@@ -153,7 +166,7 @@ internal static class Placement
     private static bool Occupied(object? tile) => tile is not null && Active.GetValue(tile) is true;
 
     private static bool Install(LevelGenerator generator, Slot slot, TileLook look, System.Random random,
-        ExtractionKind kind, bool inspection)
+        ExtractionKind kind, bool inspection, bool required)
     {
         var rotation = Quaternion.LookRotation(slot.Inward);
         var entry = slot.Center - slot.Inward * (LiftRoom.RoomWidth * 0.5f);
@@ -196,7 +209,7 @@ internal static class Placement
             {
                 var plan = MakeBonusPlan(kind, random, inspection: false, out var profile);
                 room = RivalsLiftNetwork.Spawn(look, plan, slot.Center, rotation,
-                    slot.Parent.transform.position, parentSide, slot.X, slot.Y);
+                    slot.Parent.transform.position, parentSide, slot.X, slot.Y, required);
                 if (room)
                     room.GetComponent<CargoLift>().SetRequirementProfile(profile, plan);
             }
@@ -204,6 +217,8 @@ internal static class Placement
             {
                 room = CreateSoloRoom(generator.LevelParent.transform, look, slot.Center, rotation, kind,
                     random, inspection, connectToMap: true);
+                if (required)
+                    room.GetComponent<CargoLift>().SetRequiredRoom();
             }
             if (!room)
                 return false;
@@ -252,9 +267,9 @@ internal static class Placement
     }
 
     internal static GameObject CreateNetworkRoom(LevelGenerator generator, TileLook look, Vector3 center,
-        Quaternion rotation, ExtractionKind kind, bool confirm) => CreateRoom(generator.LevelParent.transform, look, center, rotation,
+        Quaternion rotation, ExtractionKind kind, bool confirm, bool required) => CreateRoom(generator.LevelParent.transform, look, center, rotation,
             Plugin.Settings.MakePlan(kind, new RequirementProfile(MissionClock.Level, 0f, 0.5f, Bonus: true)) with
-            { Deadline = float.PositiveInfinity }, networked: true, connectToMap: true, confirm);
+            { Deadline = float.PositiveInfinity }, networked: true, connectToMap: true, confirm, required);
 
     internal static GameObject CreateSoloRoom(Transform parent, TileLook look, Vector3 center, Quaternion rotation,
         ExtractionKind kind, System.Random random, bool inspection, bool connectToMap)
@@ -279,7 +294,7 @@ internal static class Placement
     }
 
     private static GameObject CreateRoom(Transform parent, TileLook look, Vector3 center,
-        Quaternion rotation, ExtractionPlan plan, bool networked, bool connectToMap, bool confirm)
+        Quaternion rotation, ExtractionPlan plan, bool networked, bool connectToMap, bool confirm, bool required = false)
     {
         var room = new GameObject($"More Extract Types - {look.Name}");
         room.SetActive(false);
@@ -295,7 +310,10 @@ internal static class Placement
             var settings = Plugin.Settings;
             var manual = confirm || plan.Kind == ExtractionKind.ConveyorChutes;
             var design = LiftRoom.Build(room, look, plan.Kind, settings.Balanced, manual, connectToMap, networked);
-            room.AddComponent<CargoLift>().Configure(design, plan, manual);
+            var lift = room.AddComponent<CargoLift>();
+            lift.Configure(design, plan, manual);
+            if (required)
+                lift.SetRequiredRoom();
             if (networked)
                 room.AddComponent<RivalsLiftNetwork>();
             return room;

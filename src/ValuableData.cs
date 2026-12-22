@@ -39,6 +39,15 @@ internal static class ValuableData
         return true;
     }
 
+    internal static bool IsLiveDrawerCopy(PhysGrabObject physical, ValuableObject item) => physical && physical.rb &&
+        !Dead(physical) && (!ValueReady(item) || CurrentValue(item) > 0f);
+
+    internal static void ProtectRide(PhysGrabObject physical)
+    {
+        if (physical.TryGetComponent<PhysGrabObjectImpactDetector>(out var detector))
+            SafeAreaTimer(detector) = Mathf.Max(SafeAreaTimer(detector), 0.08f);
+    }
+
     internal static void ApplyCradleImpact(PhysGrabObject physical, float severity)
     {
         if (!TryRead(physical, out var item) || item.Condition <= 0.15f ||
