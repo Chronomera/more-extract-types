@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.1
+
+- Balanced's compact terminal shows the load needed to arm Required Inspection, then the applicable shipment amount.
+- Value Precision joins Weight Precision in showing the required range above the live reading.
+- Inspection shortcuts stay in the inspection overlay. In-world terminals show gameplay requirements and warnings.
+- Expiring ships and pays for surviving cargo below its surplus threshold. Empty runs pay nothing and leave the stock point available.
+
 ## 1.7.0
 
 - Conveyor Chutes requests one pictured item per drawer and pays for each shipment at the outlet. The first valid drawer completes a required point. Later drawers stay available, and Sends can overlap. An unused request changes only after its last matching copy is gone.

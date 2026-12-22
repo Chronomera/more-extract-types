@@ -254,8 +254,7 @@ internal sealed partial class CargoLift : MonoBehaviour
 
     internal bool StartInspectionCountdown()
     {
-        if (plan.Kind != ExtractionKind.Expiring || !float.IsPositiveInfinity(plan.Deadline) || stage != Stage.Loading ||
-            requiredInspection && !InspectionQuotaArmed)
+        if (plan.Kind != ExtractionKind.Expiring || !float.IsPositiveInfinity(plan.Deadline) || stage != Stage.Loading)
             return false;
         inspectionDeparture = true;
         plan = plan with { Deadline = MissionClock.Elapsed + InspectionMode.TramCountdownSeconds };
@@ -397,23 +396,25 @@ internal sealed partial class CargoLift : MonoBehaviour
             UpdateBalanced(delta);
             return;
         }
-        if (requiredRoom && !shared && !FindRequiredStockPoint())
+        if (requiredRoom && !shared && !IsTram && !FindRequiredStockPoint())
         {
-            if (Kind == ExtractionKind.WeightPrecision)
+            if (Kind is ExtractionKind.ValuePrecision or ExtractionKind.WeightPrecision)
             {
                 Scan(out var waitingLoad, out _, timed: false);
                 room.ShowMeasuredValue(plan, waitingLoad);
+                measuredDollars = waitingLoad.Dollars;
             }
             room.SetInteractionReady(false);
             Show(SoloRequiredRoom.QuotaMessage());
             return;
         }
-        if (requiredInspection && !InspectionQuotaArmed)
+        if (requiredInspection && !IsTram && !InspectionQuotaArmed)
         {
             room.SetInteractionReady(false);
             Scan(out var setupLoad, out _, timed: IsTram, frame: IsTram ? room.TramFrame(LiftRoom.SoloCarriage) : null);
             room.ShowMeasuredValue(plan, setupLoad);
-            Show($"REQUIRED INSPECTION\n{LoadText(setupLoad)}\n{InspectionMode.QuotaControls}");
+            measuredDollars = setupLoad.Dollars;
+            Show(LoadText(setupLoad));
             return;
         }
         var expiring = plan.Kind == ExtractionKind.Expiring;
@@ -474,7 +475,7 @@ internal sealed partial class CargoLift : MonoBehaviour
         {
             var shaftClosed = CloseShaft(delta);
             room.Markers(0.32f);
-            var loadText = requiredGoal > 0 ? $"{LoadText(load)}\nREQUIRED ${requiredGoal:N0}" : LoadText(load);
+            var loadText = !expiring && requiredGoal > 0 ? $"{LoadText(load)}\nREQUIRED ${requiredGoal:N0}" : LoadText(load);
             if (Kind == ExtractionKind.Gilded && !ready && Time.time < gildedRetryUntil)
                 loadText = $"{gildedRetryMessage}\nRELOAD FROM IN FRONT OF PAD";
             Show(clear || expiring || Kind == ExtractionKind.Gilded ? loadText : $"CLEAR DECK\n{loadText}");
@@ -544,8 +545,9 @@ internal sealed partial class CargoLift : MonoBehaviour
         var goal = requiredRoom && !shared && !needsCase && FindRequiredStockPoint()
             ? SoloRequiredRoom.Goal(requiredStockPoint!) : 0;
         var displayQuota = requiredRoom && shared ? RivalsBridge.RequiredRoomQuota(AssignedCrewPoint()) : goal;
-        room.DisplayBalancedGoal(requirementProfile is null && (!requiredRoom || displayQuota > 0)
-            ? Math.Max(Mathf.CeilToInt(plan.Minimum), displayQuota) : 0);
+        // Before F4, show the calibrated value needed to arm a case. Shipment still needs the armed quota.
+        room.DisplayBalancedGoal(requirementProfile is null && (!requiredRoom || needsCase || displayQuota > 0)
+            ? Math.Max(needsCase ? BalancedInspectionMinimum : Mathf.CeilToInt(plan.Minimum), displayQuota) : 0);
         var quotaMet = !requiredRoom || (shared ? MeetsCrewQuota(ownerActor, load.Dollars) :
             !needsCase && goal > 0 && load.Dollars >= goal);
         if (atIntake && plan.Ready(load) && quotaMet &&
@@ -582,7 +584,7 @@ internal sealed partial class CargoLift : MonoBehaviour
                 ownerActor = input.Actor;
         }
         var travel = Mathf.FloorToInt(liftHeight / LiftRoom.Travel * 100f);
-        var instructions = needsCase ? InspectionMode.QuotaControls :
+        var instructions = needsCase ? "" :
             atIntake && goal > load.Dollars ? $"QUOTA SHORT ${goal - load.Dollars:N0} · LOWER TO RELOAD" :
             goal > 0 ? $"QUOTA ${load.Dollars:N0} / ${goal:N0}" :
             requiredRoom && !shared ? SoloRequiredRoom.QuotaMessage() : "";
@@ -634,24 +636,22 @@ internal sealed partial class CargoLift : MonoBehaviour
         if (shared)
         {
             var actor = tramActors[i];
-            if (requiredRoom)
+            if (requiredRoom && TryReserveRequired(actor, cargo, out var point))
             {
-                if (TryReserveRequired(actor, cargo, out var point))
-                {
-                    requiredTramReceipts.Add(point);
-                    CaptureArrivals();
-                }
-                else
-                    ReturnUnshipped(cargo.Select(item => item.Item.Physical), i);
+                requiredTramReceipts.Add(point);
+                CaptureArrivals();
                 return;
             }
+            // Older Rivals ledgers require the full stock share for point credit. Their tram payout
+            // can still consume the surviving cargo without closing that crew's stock point.
             var views = cargo.Select(item => item.Id).ToArray();
             var values = cargo.Select(item => item.Item.Dollars).ToArray();
-            if (!(scaledSettlement ? RivalsBridge.ReserveTramScaled(actor, views, values, PayoutBasisPoints)
+            if (!(scaledSettlement ? RivalsBridge.ReserveTramScaled(actor, views, values, requiredRoom ? 10_000 : PayoutBasisPoints)
                 : RivalsBridge.ReserveTram(actor, views, values)))
                 return;
             tramSettlements.Add(actor);
-            tramCredit += SharedCredit(values.Sum(value => (long)value));
+            var total = values.Sum(value => (long)value);
+            tramCredit += requiredRoom ? (int)(total / 1000L) : SharedCredit(total);
         }
         CaptureArrivals();
     }
@@ -867,8 +867,11 @@ internal sealed partial class CargoLift : MonoBehaviour
         {
             // Keep normal drop protection inside the moving rim without shielding overhanging cargo.
             Scan(out var riding, out _, timed: false, atIntake: true);
-            if (Kind == ExtractionKind.WeightPrecision)
+            if (Kind is ExtractionKind.ValuePrecision or ExtractionKind.WeightPrecision)
+            {
                 room.ShowMeasuredValue(plan, riding);
+                measuredDollars = riding.Dollars;
+            }
             foreach (var item in cargo)
                 ValuableData.ProtectRide(item.Item.Physical);
         }
@@ -960,7 +963,7 @@ internal sealed partial class CargoLift : MonoBehaviour
                 return;
             int credit;
             if (completesRequired)
-                credit = requiredCredit;
+                credit = requiredCredit + tramCredit;
             else if (shared)
             {
                 foreach (var item in committed)
@@ -999,8 +1002,11 @@ internal sealed partial class CargoLift : MonoBehaviour
             carriedViews = [];
             carriedPositions = [];
             room.Markers(0.35f);
-            if (Kind == ExtractionKind.WeightPrecision)
+            if (Kind is ExtractionKind.ValuePrecision or ExtractionKind.WeightPrecision)
+            {
                 room.ShowMeasuredValue(plan, default);
+                measuredDollars = 0;
+            }
             Show(requiredRoom && requiredShortfall ?
                 Kind == ExtractionKind.ConveyorChutes ? "POINT UNAVAILABLE\nCARGO RETURNED" : "BELOW QUOTA\nCARGO RETURNED" :
                 Kind == ExtractionKind.ConveyorChutes && rawDollars == 0 ? "NO VALUABLE DELIVERED" :
@@ -1052,7 +1058,7 @@ internal sealed partial class CargoLift : MonoBehaviour
         if (plan.Kind == ExtractionKind.ConveyorChutes)
             return "ASSIGNING ON FIRST OPEN";
         if (plan.Kind == ExtractionKind.Expiring)
-            return float.IsPositiveInfinity(plan.Deadline) ? $"INSPECTION HOLD\n{plan.Format(load.Dollars)} LOADED"
+            return float.IsPositiveInfinity(plan.Deadline) ? $"TIMER PAUSED\n{plan.Format(load.Dollars)} LOADED"
                 : $"DEPARTS IN {Countdown()}\n{plan.Format(load.Dollars)} LOADED";
         return plan.Display(load, rejectedName is { Length: > 0 } name ? name[..Math.Min(name.Length, 24)] : null);
     }

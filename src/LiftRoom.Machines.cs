@@ -458,6 +458,8 @@ internal sealed partial class LiftRoom
             DisplayWeightPrecision(plan, plan.Measure(load));
             return;
         }
+        if (roomKind == ExtractionKind.ValuePrecision)
+            DisplayPrecisionRows(plan.Format(plan.Minimum), plan.Format(plan.Maximum), plan.Format(load.Dollars));
         if (!sightFluid || !sightLower || !sightUpper || !sightValue)
             return;
         var maximum = Mathf.Max(plan.Maximum * 1.28f, plan.Target * 1.28f, 1f);

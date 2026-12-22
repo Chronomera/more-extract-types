@@ -29,7 +29,7 @@ internal sealed partial class LiftRoom : MonoBehaviour
     private BoxCollider deckCollider = null!;
     private Rigidbody? freightDeck;
     private TextMeshPro readout = null!;
-    private TextMeshPro? weightRangeReadout;
+    private TextMeshPro? precisionRangeReadout;
     internal int BalancedReadoutGoal { get; private set; }
     internal float WeightReadoutMass { get; private set; }
     private Collider? controlButton;
@@ -249,7 +249,7 @@ internal sealed partial class LiftRoom : MonoBehaviour
     {
         var weighted = kind == ExtractionKind.Weighted;
         var balanced = kind == ExtractionKind.Balanced;
-        var weightPrecision = kind == ExtractionKind.WeightPrecision;
+        var precision = kind is ExtractionKind.ValuePrecision or ExtractionKind.WeightPrecision;
         var tram = kind == ExtractionKind.Expiring;
         var chutes = kind == ExtractionKind.ConveyorChutes;
         var position = new Vector3(freightDeck ? LoadSize.x * 0.5f + 1.12f : Mathf.Min(3.35f, LoadSize.x * 0.5f + 0.55f), 2.05f,
@@ -264,7 +264,15 @@ internal sealed partial class LiftRoom : MonoBehaviour
         // The text faces local -Z. Aim that face down the center of the loading approach.
         housing.localRotation = Quaternion.Euler(tram || chutes ? -6f : 0f, Mathf.Atan2(position.x, position.z + 5.8f) * Mathf.Rad2Deg, 0f);
         var housingWidth = balanced ? 1.55f : freightDeck ? 1.85f : chutes ? 2.9f : 3.3f;
-        var housingHeight = balanced ? 0.54f : chutes ? 0.64f : weighted ? 1f : 1.46f;
+        var housingHeight = kind switch
+        {
+            ExtractionKind.Balanced => 0.54f,
+            ExtractionKind.ConveyorChutes => 0.64f,
+            ExtractionKind.Quantity => 0.90f,
+            ExtractionKind.Weighted or ExtractionKind.Expiring => 1f,
+            ExtractionKind.Gilded or ExtractionKind.ValuePrecision or ExtractionKind.WeightPrecision => 1.20f,
+            _ => 1.46f
+        };
         var caseMaterial = freightDeck ? WornMetal(new Color32(80, 75, 63, 255)) : surround;
         Box(housing, "Readout housing", Vector3.zero, new(housingWidth, housingHeight, 0.32f), caseMaterial, false);
         Box(housing, "Black meter glass", new(0, 0, -0.172f), new(housingWidth - 0.15f, housingHeight - 0.16f, 0.05f), glass, false);
@@ -291,7 +299,7 @@ internal sealed partial class LiftRoom : MonoBehaviour
             Box(machinery, "Terminal foot", new(position.x, 0.06f, position.z + 0.10f),
                 new(0.58f, 0.12f, 0.56f), surround, false);
         }
-        Lamp(new(0f, balanced ? 0.32f : 0.57f, -0.58f), new Color(0.9f, 0.85f, 0.71f), 2.1f, housing).intensity = 0.32f;
+        Lamp(new(0f, housingHeight * 0.5f + 0.05f, -0.58f), new Color(0.9f, 0.85f, 0.71f), 2.1f, housing).intensity = 0.32f;
         if (weighted)
         {
             var symbol = Node(housing, "Crate pictogram", new(-housingWidth * 0.5f + 0.24f, 0, -0.208f));
@@ -305,29 +313,29 @@ internal sealed partial class LiftRoom : MonoBehaviour
                 Quaternion.Euler(0, 0, 45f);
         }
 
-        readout = Text(housing, "Live load", new(weighted ? 0.19f : 0f, weightPrecision ? -0.28f : 0f, -0.21f),
-            weightPrecision ? new Vector2(1.50f, 0.43f) :
-            balanced ? new Vector2(1.29f, 0.38f) : chutes ? new Vector2(2.62f, 0.53f) :
-                new Vector2(housingWidth - (weighted ? 0.49f : 0.32f), weighted ? 0.78f : 1.20f),
+        readout = Text(housing, "Live load", new(weighted ? 0.19f : 0f, precision ? -0.23f : 0f, -0.21f),
+            precision ? new Vector2(1.50f, 0.43f) :
+            chutes ? new Vector2(2.62f, 0.53f) :
+                new Vector2(housingWidth - (weighted ? 0.49f : balanced ? 0.26f : 0.32f), housingHeight - (weighted ? 0.22f : 0.16f)),
             weighted ? 3.2f : 3.1f);
-        if (balanced)
+        if (balanced || precision)
             readout.text = string.Empty;
         if (!weighted || freightDeck)
         {
             readout.enableAutoSizing = true;
-            readout.fontSizeMin = weightPrecision ? 0.85f : chutes ? 0.9f : 1.65f;
-            readout.fontSizeMax = weightPrecision ? 3.5f : chutes ? 2.75f : 3.1f;
+            readout.fontSizeMin = precision ? 0.85f : chutes ? 0.9f : 1.65f;
+            readout.fontSizeMax = precision ? 3.5f : chutes ? 2.75f : 3.1f;
             if (chutes)
                 readout.overflowMode = TextOverflowModes.Ellipsis;
         }
-        if (weightPrecision)
+        if (precision)
         {
-            weightRangeReadout = Text(housing, "Required weight range", new(0f, 0.27f, -0.21f), new(1.50f, 0.39f), 2.7f);
-            weightRangeReadout.enableAutoSizing = true;
-            weightRangeReadout.fontSizeMin = 0.72f;
-            weightRangeReadout.fontSizeMax = 2.7f;
-            weightRangeReadout.overflowMode = TextOverflowModes.Truncate;
-            weightRangeReadout.color = new Color(0.76f, 0.84f, 0.65f);
+            precisionRangeReadout = Text(housing, "Required range", new(0f, 0.22f, -0.21f), new(1.50f, 0.39f), 2.7f);
+            precisionRangeReadout.enableAutoSizing = true;
+            precisionRangeReadout.fontSizeMin = 0.72f;
+            precisionRangeReadout.fontSizeMax = 2.7f;
+            precisionRangeReadout.overflowMode = TextOverflowModes.Truncate;
+            precisionRangeReadout.color = new Color(0.76f, 0.84f, 0.65f);
             readout.overflowMode = TextOverflowModes.Truncate;
         }
         readout.color = new Color(0.76f, 0.91f, 0.31f);
@@ -396,7 +404,7 @@ internal sealed partial class LiftRoom : MonoBehaviour
 
     internal void Display(string text, bool success = false)
     {
-        if (roomKind is not (ExtractionKind.Balanced or ExtractionKind.WeightPrecision) && readout.text != text)
+        if (roomKind is not (ExtractionKind.Balanced or ExtractionKind.ValuePrecision or ExtractionKind.WeightPrecision) && readout.text != text)
             readout.text = text;
         readout.color = success ? new Color(0.48f, 0.98f, 0.35f) : new Color(0.76f, 0.91f, 0.31f);
     }
@@ -413,10 +421,15 @@ internal sealed partial class LiftRoom : MonoBehaviour
     {
         WeightReadoutMass = mass;
         var lower = FormatPanelMass(plan.Minimum);
-        var range = plan.Minimum == plan.Maximum ? $"{lower} mass" : $"{lower}–{FormatPanelMass(plan.Maximum)} mass";
-        var measured = $"{FormatPanelMass(mass)} mass";
-        if (weightRangeReadout!.text != range)
-            weightRangeReadout.text = range;
+        DisplayPrecisionRows(lower, FormatPanelMass(plan.Maximum), FormatPanelMass(mass), " mass");
+    }
+
+    private void DisplayPrecisionRows(string lower, string upper, string reading, string unit = "")
+    {
+        var range = lower == upper ? lower + unit : $"{lower}–{upper}{unit}";
+        var measured = reading + unit;
+        if (precisionRangeReadout!.text != range)
+            precisionRangeReadout.text = range;
         if (readout.text != measured)
             readout.text = measured;
     }

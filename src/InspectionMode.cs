@@ -8,7 +8,6 @@ namespace MoreExtractTypes;
 internal static class InspectionMode
 {
     internal const int TramCountdownSeconds = 10;
-    internal const string QuotaControls = "F4 EXACT · SHIFT+F4 SURPLUS";
     internal static readonly ExtractionKind[] Kinds = [ExtractionKind.Balanced,
         ExtractionKind.Weighted, ExtractionKind.Quantity, ExtractionKind.ValuePrecision, ExtractionKind.WeightPrecision,
         ExtractionKind.Gilded, ExtractionKind.ConveyorChutes, ExtractionKind.Expiring];

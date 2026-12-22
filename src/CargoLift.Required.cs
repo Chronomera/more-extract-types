@@ -38,6 +38,7 @@ internal sealed partial class CargoLift
     internal bool IsRequiredRoom => requiredRoom;
     private bool InspectionQuotaArmed => inspectionCaseReady && requiredStockPoint &&
         SoloRequiredRoom.OwnsInspectionQuota(requiredStockPoint!, room);
+    private int BalancedInspectionMinimum => Math.Max(2, Mathf.CeilToInt(plan.Minimum));
 
     internal void SetRequiredRoom()
     {
@@ -75,7 +76,11 @@ internal sealed partial class CargoLift
         var point = SoloRequiredRoom.FindPoint(transform.position, inspection: true);
         if (!point)
             return SoloRequiredRoom.QuotaMessage().Replace('\n', ' ');
+        if (Kind == ExtractionKind.Balanced && requirementProfile is not null)
+            return "Waiting for the cradle's load requirement.";
         Scan(out var load, out _, timed: IsTram, frame: IsTram ? room.TramFrame(LiftRoom.SoloCarriage) : null);
+        if (Kind == ExtractionKind.Balanced && load.Dollars < BalancedInspectionMinimum)
+            return FormattableString.Invariant($"Load at least ${BalancedInspectionMinimum:N0} onto the cradle.");
         if (!IsTram && !plan.Ready(load))
             return "Load valuables that meet this extract's goal first.";
         var amount = load.Dollars;
@@ -85,7 +90,7 @@ internal sealed partial class CargoLift
         requiredStockPoint = point;
         SoloRequiredRoom.SetInspectionQuota(point!, room, goal);
         inspectionCaseReady = true;
-        return $"Loaded ${amount:N0}   Required ${goal:N0}   Expected surplus ${amount - goal:N0}";
+        return $"Loaded ${amount:N0}   {(IsTram ? "Surplus above" : "Required")} ${goal:N0}   Expected surplus ${amount - goal:N0}";
     }
 
     private bool FindRequiredStockPoint() => drawerQuotaPaid ||
@@ -120,7 +125,7 @@ internal sealed partial class CargoLift
         {
             foreach (var item in committed)
                 DestroyRequiredCargo(item);
-            return requiredTramReceipts.All(RivalsBridge.RequiredRoomPaid);
+            return requiredTramReceipts.All(RivalsBridge.RequiredRoomPaid) && CompleteCrewShipment();
         }
 
         if (requiredReserved)
@@ -139,28 +144,39 @@ internal sealed partial class CargoLift
             return false;
         }
 
+        var dollars = committed.Sum(item => (long)item.Cargo.Item.Dollars);
+        if (IsTram && dollars == 0)
+            return true;
         var plannedPoint = requiredStockPoint;
         if (!FindRequiredStockPoint() || !requiredStockPoint)
         {
             if (Plugin.Settings.Debug)
                 Plugin.Log.LogDebug($"{Kind} did not have an available native quota point at settlement: {SoloRequiredRoom.QuotaState(plannedPoint)}.");
-            return RejectRequiredShipment();
+            return IsTram ? SettleTramWithoutStockPoint() : RejectRequiredShipment();
         }
 
-        var dollars = committed.Sum(item => (long)item.Cargo.Item.Dollars);
         var goal = SoloRequiredRoom.Goal(requiredStockPoint!);
-        if (dollars < goal)
+        if (!IsTram && dollars < goal)
             return RejectRequiredShipment();
 
         var last = SoloRequiredRoom.LastPoint && !InspectionQuotaArmed;
         var outlet = dollars > goal && !last ? ChooseRequiredOutlet() : null;
-        if (!SoloRequiredRoom.Start(requiredStockPoint!, room, outlet, (int)Math.Min(int.MaxValue, dollars)))
-            return RejectRequiredShipment();
+        var creditedGoal = IsTram ? (int)Math.Min(goal, dollars) : goal;
+        if (!SoloRequiredRoom.Start(requiredStockPoint!, room, outlet, (int)Math.Min(int.MaxValue, dollars), creditedGoal))
+            return IsTram ? SettleTramWithoutStockPoint() : RejectRequiredShipment();
         requiredReserved = true;
-        requiredCredit = (int)((last ? dollars : goal) / 1000L);
+        requiredCredit = (int)((last ? dollars : creditedGoal) / 1000L);
         foreach (var item in committed)
             DestroyRequiredCargo(item);
         return false;
+    }
+
+    private bool SettleTramWithoutStockPoint()
+    {
+        if (!settlement.TryComplete(committedItems, 1f))
+            return false;
+        requiredCredit = settlement.Credit;
+        return true;
     }
 
     private bool SettleRequiredDrawer()

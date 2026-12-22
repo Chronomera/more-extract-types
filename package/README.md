@@ -48,6 +48,10 @@ Value Precision
 
 ![Value Precision extraction room](https://raw.githubusercontent.com/Chronomera/more-extract-types/main/docs/gallery/value-precision.png)
 
+Weight Precision
+
+![Weight Precision extraction room](https://raw.githubusercontent.com/Chronomera/more-extract-types/main/docs/gallery/weight-precision.png)
+
 Gilded
 
 ![Gilded suction room](https://raw.githubusercontent.com/Chronomera/more-extract-types/main/docs/gallery/gilded.png)
@@ -102,7 +106,7 @@ Press **F6** to arm bonus inspection or **Shift+F6** to arm required inspection 
 - Native doorways are used wherever the map has room. Any remaining samples are together in a walkable inspection wing on the same map.
 - Each doorway has an inspection light. The mode checks floor support, steps, fixed obstructions and native navigation where applicable. Stock hinged doors are reported separately. Find the results in `BepInEx/LogOutput.log` under `Inspection doorway`.
 - Expiring holds its timer for inspection. Visit its doorway and press **Ctrl+F10** to start a 10-second countdown.
-- In required inspection, walk into a room or visit it with **F10**. At Conveyor Chutes, press **Shift+F4** to arm a $1,500 test bag, then send one pictured item. Grab **Release Bag** at the short return belt, or finish the remaining drawers to see the automatic release. **F4** selects the normal direct payout. In other rooms, load qualifying cargo and press **F4** for exact quota or **Shift+F4** for surplus. For the tram, set the case before starting the countdown. Balanced responds to weight and the crank during setup.
+- In required inspection, walk into a room or visit it with **F10**. At Conveyor Chutes, press **Shift+F4** to arm a $1,500 test bag, then send one pictured item. Grab **Release Bag** at the short return belt, or finish the remaining drawers to see the automatic release. **F4** selects the normal direct payout. In other rooms, load qualifying cargo and press **F4** for exact quota or **Shift+F4** for surplus. The tram can start its countdown without a test case. Set one first to choose the surplus threshold. Balanced's panel shows the load needed for setup, and its crank works during setup.
 
 A completed case uses one real stock quota slot. Wait for a pending surplus return before arming another room. The room reports when all stock quota slots have been used. Arm a fresh solo inspection to repeat a completed case.
 
@@ -113,6 +117,8 @@ Rivals can draw optional types supported by every player in the session. The fir
 Use the same More Extract Types build on every client for shared bonus rooms. Conveyor Chutes and scaled shared payouts also require Rivals 0.1.43 or later on every client. Required Conveyor Chutes needs a Rivals build with single-drawer quota support on every client. [Rivals on Thunderstore](https://thunderstore.io/c/repo/p/Mana_Engine/Rivals/)
 
 Expiring assigns one carriage to each participating crew, marked **Allied extraction** or **Rival extraction**. The carriages share a departure time and each crew gets the credit for its own cargo. Shared required rooms need the matching Rivals playtest build on every client. An opposing crew's surplus carries a **Rival Bag** label. Ordinary co-op uses the stock extractors.
+
+A solo required tram with surviving cargo can complete an available stock point for the value it actually delivers, even below the surplus threshold. An empty departure leaves the stock point available. In Rivals, a below-threshold delivery pays via the crew's tram payout and leaves its stock quota open.
 
 This package targets one inspected game assembly. On other game builds the plugin logs that it is disabled. To troubleshoot a missing room, check replacement mode, map assignment, the placement chance and `BepInEx/LogOutput.log`. Enable `EnableDebugLogging` to see bonus assignment details.
 
