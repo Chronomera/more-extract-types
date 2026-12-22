@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.6.1
+## 1.7.0
 
 - Conveyor Chutes requests one pictured item per drawer and pays for each shipment at the outlet. The first valid drawer completes a required point. Later drawers stay available, and Sends can overlap. An unused request changes only after its last matching copy is gone.
 - We were a little dumb and forgot about the carts. Freight lifts, Balanced, and the tram unload qualifying valuables and return your cart.
