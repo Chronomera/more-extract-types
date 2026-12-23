@@ -57,7 +57,6 @@ internal sealed partial class CargoLift : MonoBehaviour
     private int unloadedCars;
     private float crankingToClaim;
     private int crankingActor;
-    private float crankTravel;
     private readonly Dictionary<int, RemoteCargo> remoteCargo = new();
     private LiftSnapshot? remoteDrawerMotion;
     private LiftSnapshot? observedDrawerLift;
@@ -71,7 +70,7 @@ internal sealed partial class CargoLift : MonoBehaviour
     internal ManualExtractSnapshot ManualSnapshot => new(room.InteractionReady,
         Kind == ExtractionKind.Balanced ? room.BalancedReadoutGoal : measuredDollars,
         plan.Target, plan.Minimum, plan.Maximum, room.PlatformRotation,
-        Kind == ExtractionKind.WeightPrecision ? room.WeightReadoutMass : crankTravel);
+        room.WeightReadoutMass, Kind == ExtractionKind.Balanced ? measuredDollars : 0);
     internal DrawerExtractSnapshot DrawerSnapshot => new(room.SeatedDrawerMask, room.ReadyDrawerMask,
         room.CompletedDrawerMask, room.ActiveDrawerSlot, room.ShippingDrawer, room.DrawerRecipeIds, room.DrawerRecipeKeys,
         room.GetDrawerHandoff(), EncodeDrawerFlights(), EncodeDrawerLedger());
@@ -131,7 +130,7 @@ internal sealed partial class CargoLift : MonoBehaviour
         room.SetInteractionReady(stage == Stage.Loading && snapshot.Ready);
         room.ApplyPlatformRotation(snapshot.Tilt);
         if (Kind == ExtractionKind.Balanced)
-            room.DisplayBalancedGoal(Math.Max(0, snapshot.Dollars));
+            room.DisplayBalancedLoad(Math.Max(0, snapshot.Dollars), Math.Max(0, snapshot.BalancedDollars));
         else if (Kind is ExtractionKind.ValuePrecision or ExtractionKind.WeightPrecision &&
             float.IsFinite(snapshot.Target) && float.IsFinite(snapshot.Lower) &&
             float.IsFinite(snapshot.Upper) && snapshot.Lower >= 0f && snapshot.Target >= snapshot.Lower &&
@@ -140,8 +139,8 @@ internal sealed partial class CargoLift : MonoBehaviour
             var updated = plan with { Target = snapshot.Target, Minimum = snapshot.Lower, Maximum = snapshot.Upper };
             if (Kind == ExtractionKind.ValuePrecision)
                 room.ShowMeasuredValue(updated, new(0, 0f, snapshot.Dollars));
-            else if (float.IsFinite(snapshot.CrankTravel) && snapshot.CrankTravel >= 0f)
-                room.DisplayWeightPrecision(updated, snapshot.CrankTravel);
+            else if (float.IsFinite(snapshot.WeightMass) && snapshot.WeightMass >= 0f)
+                room.DisplayWeightPrecision(updated, snapshot.WeightMass);
         }
     }
 
@@ -254,7 +253,8 @@ internal sealed partial class CargoLift : MonoBehaviour
 
     internal bool StartInspectionCountdown()
     {
-        if (plan.Kind != ExtractionKind.Expiring || !float.IsPositiveInfinity(plan.Deadline) || stage != Stage.Loading)
+        if (plan.Kind != ExtractionKind.Expiring || !float.IsPositiveInfinity(plan.Deadline) || stage != Stage.Loading ||
+            room.InspectionTestActive)
             return false;
         inspectionDeparture = true;
         plan = plan with { Deadline = MissionClock.Elapsed + InspectionMode.TramCountdownSeconds };
@@ -291,6 +291,21 @@ internal sealed partial class CargoLift : MonoBehaviour
 
     internal void TryActivate(int slot)
     {
+        if (slot is LiftRoom.InspectionTestBagButton or LiftRoom.InspectionTestCartButton)
+        {
+            if (InspectionMode.Active && !shared)
+            {
+                if (pressed || drawerFlights.Count != 0 || stage is not (Stage.Loading or Stage.Complete) ||
+                    (IsTram && stage == Stage.Loading && !float.IsPositiveInfinity(plan.Deadline)) ||
+                    (room.ReturnsOnDeck && stage == Stage.Loading && liftHeight > 0.02f))
+                    InspectionMode.ShowNotice("Wait until the extractor is parked.");
+                else
+                    room.StartInspectionTest(slot == LiftRoom.InspectionTestCartButton);
+            }
+            return;
+        }
+        if (room.InspectionTestActive)
+            return;
         if (slot == LiftRoom.InspectionReturnButton)
         {
             if (requiredInspection && !shared && Kind == ExtractionKind.ConveyorChutes)
@@ -332,7 +347,7 @@ internal sealed partial class CargoLift : MonoBehaviour
 
     private void FixedUpdate()
     {
-        if (!LevelGenerator.Instance || !LevelGenerator.Instance.Generated)
+        if (!LevelGenerator.Instance || !LevelGenerator.Instance.Generated || room.InspectionTestActive)
             return;
         var delta = Time.fixedDeltaTime;
         if (SemiFunc.IsMultiplayer() && (!shared || !PhotonNetwork.IsMasterClient || !RivalsBridge.OwnsAuthority))
@@ -546,14 +561,15 @@ internal sealed partial class CargoLift : MonoBehaviour
             ? SoloRequiredRoom.Goal(requiredStockPoint!) : 0;
         var displayQuota = requiredRoom && shared ? RivalsBridge.RequiredRoomQuota(AssignedCrewPoint()) : goal;
         // Before F4, show the calibrated value needed to arm a case. Shipment still needs the armed quota.
-        room.DisplayBalancedGoal(requirementProfile is null && (!requiredRoom || needsCase || displayQuota > 0)
-            ? Math.Max(needsCase ? BalancedInspectionMinimum : Mathf.CeilToInt(plan.Minimum), displayQuota) : 0);
+        var displayGoal = requirementProfile is null && (!requiredRoom || needsCase || displayQuota > 0)
+            ? Math.Max(needsCase ? BalancedInspectionMinimum : Mathf.CeilToInt(plan.Minimum), displayQuota) : 0;
+        measuredDollars = load.Dollars;
+        room.DisplayBalancedLoad(displayGoal, measuredDollars);
         var quotaMet = !requiredRoom || (shared ? MeetsCrewQuota(ownerActor, load.Dollars) :
             !needsCase && goal > 0 && load.Dollars >= goal);
         if (atIntake && plan.Ready(load) && quotaMet &&
             (!shared || ownerActor > 0 && (requiredRoom || RivalsBridge.CanStart)) && BeginShipment())
         {
-            crankTravel = 0f;
             room.BeginWarning();
             CaptureHeadCargo();
             CaptureArrivals();
@@ -595,7 +611,6 @@ internal sealed partial class CargoLift : MonoBehaviour
     private LiftRoom.CrankInput MoveBalanced(float mass)
     {
         var input = room.AdvanceCrank(liftHeight, mass, shared);
-        crankTravel = input.Height - liftHeight;
         room.PlayCrankMovement(input.Height);
         room.Deck(input.Height);
         if (input.BottomImpactSpeed > 0f)
@@ -769,7 +784,8 @@ internal sealed partial class CargoLift : MonoBehaviour
                 continue;
 
             var physical = contact.GetComponentInParent<PhysGrabObject>();
-            if ((physical && physical.GetComponent<PlayerDeathHead>()) || IsSemibotCollider(contact))
+            if ((physical && (physical.GetComponent<PlayerDeathHead>() || physical.GetComponent<InspectionTestBag>())) ||
+                IsSemibotCollider(contact))
                 continue;
             if (physical && (physical.TryGetComponent<PhysGrabCart>(out _) || outsideCartCargo.Contains(physical)))
                 continue;
@@ -1007,6 +1023,11 @@ internal sealed partial class CargoLift : MonoBehaviour
                 room.ShowMeasuredValue(plan, default);
                 measuredDollars = 0;
             }
+            if (Kind == ExtractionKind.Balanced)
+            {
+                measuredDollars = 0;
+                room.DisplayBalancedLoad(room.BalancedReadoutGoal, measuredDollars);
+            }
             Show(requiredRoom && requiredShortfall ?
                 Kind == ExtractionKind.ConveyorChutes ? "POINT UNAVAILABLE\nCARGO RETURNED" : "BELOW QUOTA\nCARGO RETURNED" :
                 Kind == ExtractionKind.ConveyorChutes && rawDollars == 0 ? "NO VALUABLE DELIVERED" :
@@ -1015,7 +1036,8 @@ internal sealed partial class CargoLift : MonoBehaviour
             if (plan.Kind == ExtractionKind.Expiring && !requiredRoom)
             {
                 enabled = false;
-                room.RemoveExtraction();
+                if (!InspectionMode.Active)
+                    room.RemoveExtraction();
             }
             if (Kind == ExtractionKind.ConveyorChutes)
                 FinishConveyorShipment(rawDollars > 0);
@@ -1037,7 +1059,8 @@ internal sealed partial class CargoLift : MonoBehaviour
 
     private int CargoId(ValuableItem item) => shared ? item.Physical.GetComponent<PhotonView>()?.ViewID ?? 0 : item.Physical.GetInstanceID();
 
-    private bool CanExtractCargo(ValuableItem item, int id) => !shared || id > 0 && item.Dollars > 0 && !RivalsBridge.IsClaimed(id);
+    private bool CanExtractCargo(ValuableItem item, int id) => !item.Physical.GetComponent<InspectionTestBag>() &&
+        (!shared || id > 0 && item.Dollars > 0 && !RivalsBridge.IsClaimed(id));
 
     private void Show(string text, bool success = false)
     {

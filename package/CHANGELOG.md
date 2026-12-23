@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.7.6
+
+- Closed a gap beneath Balanced's recovery walkway that allowed players to fall outside the map.
+
+## 1.7.5
+
+- Added separate **Test Bag** and **Test Cart** buttons in both solo inspection tours. Try the room's bag delivery and cart pickup without spending a quota slot.
+
+## 1.7.4
+
+- Expiring surplus bags vary their heading by up to three degrees either way as they emerge from the departure tunnel. A returned cart still receives the bag after it clears the opening.
+
+## 1.7.3
+
+- Expiring has recessed dark rail tunnels. Surplus bags emerge straight from the departure tunnel before dropping to the floor or into the returned cart.
+
+## 1.7.2
+
+- Balanced shows the required dollar amount above the live value of qualifying cargo on the cradle.
+
 ## 1.7.1
 
 - Balanced's compact terminal shows the load needed to arm Required Inspection, then the applicable shipment amount.

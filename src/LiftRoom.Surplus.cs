@@ -46,6 +46,7 @@ internal sealed partial class LiftRoom
     private float carrierTime;
     private bool carrierMoving;
     private bool deckReturning;
+    private bool requiredReturnsBuilt;
     private int activeReturnIndex;
 
     internal void BuildInspectionConveyorReturn()
@@ -76,7 +77,7 @@ internal sealed partial class LiftRoom
             inspectionBeltLabel!.text = "BAG DISPATCHED";
     }
 
-    internal Transform TramOutlet { get; private set; } = null!;
+    private Transform TramSurplusSpawn { get; set; } = null!;
     internal bool ReturnsOnDeck => roomKind is ExtractionKind.Balanced or ExtractionKind.Weighted;
     internal bool ReturnedDeck { get; private set; }
     internal float ReturnDeckHeight => returnHeight;
@@ -84,6 +85,9 @@ internal sealed partial class LiftRoom
 
     internal void BuildRequiredReturns()
     {
+        if (requiredReturnsBuilt)
+            return;
+        requiredReturnsBuilt = true;
         var diameter = BigBagDiameter();
         var metal = WornMetal(new Color32(91, 87, 78, 255));
         var dark = WornMetal(new Color32(32, 30, 32, 255));
@@ -446,7 +450,7 @@ internal sealed partial class LiftRoom
     internal Transform ArmSurplusReturn(int outletIndex)
     {
         if (roomKind == ExtractionKind.Expiring)
-            return TramOutlet;
+            return TramSurplusSpawn;
         if (ReturnsOnDeck)
             return Node(LoadFrame, "Surplus spawn", Vector3.up * 0.42f);
         activeReturnIndex = outletIndex;
@@ -476,7 +480,6 @@ internal sealed partial class LiftRoom
 
     internal Vector3 SurplusVelocity(Transform outlet) => roomKind switch
     {
-        ExtractionKind.Expiring => outlet.forward * 5.8f + Vector3.up * 2.15f,
         ExtractionKind.Gilded => outlet.forward * 5.2f + Vector3.up * 1.65f,
         ExtractionKind.ConveyorChutes => outlet.forward * 0.85f,
         _ => Vector3.zero
@@ -498,7 +501,7 @@ internal sealed partial class LiftRoom
         deckCollider.enabled = true;
     }
 
-    private void ReleaseIssuedBag(PhysGrabObject bag, Transform outlet, CartReturn? delivery)
+    private void ReleaseIssuedBag(PhysGrabObject bag, Transform outlet, CartReturn? delivery, bool inspectionTest = false)
     {
         var parkedCart = CartAtPickup(delivery);
         bag.rb.position = outlet.position;
@@ -509,7 +512,7 @@ internal sealed partial class LiftRoom
             returnTime = 0f;
             GetComponent<RivalsLiftNetwork>()?.SendSurplusAnimation(activeReturnIndex, launched: true);
         }
-        if (ReturnsOnDeck)
+        if (ReturnsOnDeck && !inspectionTest)
         {
             if (delivery is null)
                 StartDeckReturn(bag.rb);
@@ -523,7 +526,7 @@ internal sealed partial class LiftRoom
         }
         else if (roomKind == ExtractionKind.ConveyorChutes)
         {
-            if (inspectionBeltLabel)
+            if (inspectionBeltLabel && !inspectionTest)
             {
                 inspectionConveyorBag = bag;
                 BeginBagGuide(bag, out inspectionBagCollisions, out _);
@@ -536,6 +539,11 @@ internal sealed partial class LiftRoom
         else if (roomKind == ExtractionKind.Quantity)
         {
             StartQuantityTube(bag);
+            return;
+        }
+        else if (roomKind == ExtractionKind.Expiring)
+        {
+            StartCoroutine(DeliverTramBag(bag, outlet, delivery, inspectionTest));
             return;
         }
         else if (valueChute)
@@ -561,16 +569,57 @@ internal sealed partial class LiftRoom
         }
         if (!bag.rb.isKinematic)
         {
-            var velocity = SurplusVelocity(outlet);
-            if (roomKind == ExtractionKind.Expiring && parkedCart)
-            {
-                const float flightTime = 0.63f;
-                var target = BasketOpening(parkedCart!) + Vector3.up * 0.10f;
-                velocity = (target - bag.rb.position) / flightTime - Physics.gravity * (flightTime * 0.5f);
-            }
-            bag.rb.linearVelocity = velocity;
+            bag.rb.linearVelocity = SurplusVelocity(outlet);
             bag.rb.WakeUp();
         }
+    }
+
+    private const float TramBagSpeed = 5.8f;
+    // Three degrees adds less than 0.10 m of sideways travel at the tunnel mouth.
+    private const float TramBagMaxYaw = 3f;
+
+    private static float SampleTramBagYaw() => UnityEngine.Random.Range(-TramBagMaxYaw, TramBagMaxYaw);
+
+    private static Vector3 TramBagHeading(Transform outlet, float yaw) =>
+        Quaternion.AngleAxis(yaw, outlet.up) * outlet.forward;
+
+    private System.Collections.IEnumerator DeliverTramBag(PhysGrabObject bag, Transform outlet, CartReturn? delivery,
+        bool inspectionTest)
+    {
+        var center = BeginBagGuide(bag, out var collisions, out _);
+        var body = bag.rb;
+        body.position = outlet.position - body.rotation * center;
+        while (bag && !inspectionTest && tramCars.Any(car => car.Frame.gameObject.activeSelf))
+        {
+            bag.OverrideGrabDisable(0.12f);
+            yield return new WaitForFixedUpdate();
+        }
+
+        // The payout owner chooses the heading once. The real bag follows it through the opening.
+        var heading = TramBagHeading(outlet, SampleTramBagYaw());
+        var clearanceDistance = outlet.localPosition.x - 5.85f;
+        var clear = outlet.position + heading * (clearanceDistance / Vector3.Dot(heading, outlet.forward));
+        var position = outlet.position;
+        while (bag && position != clear)
+        {
+            position = Vector3.MoveTowards(position, clear, TramBagSpeed * Time.fixedDeltaTime);
+            bag.OverrideGrabDisable(0.12f);
+            body.MovePosition(position - body.rotation * center);
+            yield return new WaitForFixedUpdate();
+        }
+        if (!bag)
+            yield break;
+
+        ReleaseBagGuide(bag, collisions);
+        var parked = inspectionTest ? FindInspectionCart(cartBay!.position) : CartAtPickup(delivery);
+        var velocity = heading * TramBagSpeed + Vector3.up * 2.15f;
+        if (parked)
+        {
+            const float flightTime = 0.68f;
+            var target = BasketOpening(parked!) + Vector3.up * 0.10f;
+            velocity = (target - body.position) / flightTime - Physics.gravity * (flightTime * 0.5f);
+        }
+        body.linearVelocity = velocity;
     }
 
     private System.Collections.IEnumerator DeliverWhenSpawned(PhysGrabObject bag, Transform outlet, int actor)

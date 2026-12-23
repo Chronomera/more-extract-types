@@ -75,22 +75,26 @@ internal sealed partial class LiftRoom
                 break;
         }
         if (roomKind == ExtractionKind.Expiring)
-            ClearTramCartWallFinishes(start);
+        {
+            ClipTramWallFinishes(start, 1, TramCartPickup.z, CartOpeningHalfWidth, CartOpeningHeight);
+            ClipTramWallFinishes(start, 1, DeckZ, RailOpeningHalfWidth, RailOpeningHeight);
+            ClipTramWallFinishes(start, -1, DeckZ, RailOpeningHalfWidth, RailOpeningHeight);
+        }
         Lamp(new(0, 3.65f, -5.7f), Surfaces.Light, 8.5f).intensity = 1.05f;
     }
 
-    private void ClearTramCartWallFinishes(int start)
+    private void ClipTramWallFinishes(int start, int side, float center, float halfWidth, float height)
     {
         // Keep the map's paneling on either side of the cutout and above its header.
-        var openingLeft = TramCartPickup.z - CartOpeningHalfWidth;
-        var openingRight = TramCartPickup.z + CartOpeningHalfWidth;
+        var openingLeft = center - halfWidth;
+        var openingRight = center + halfWidth;
         var end = transform.childCount;
         for (var i = start; i < end; i++)
         {
             var finish = transform.GetChild(i);
             var at = finish.localPosition;
             var half = finish.localScale * 0.5f;
-            if (at.x < 6.85f || at.y - half.y >= CartOpeningHeight ||
+            if (!finish.gameObject.activeSelf || at.x * side < 6.85f || at.y - half.y >= height ||
                 at.z - half.z >= openingRight || at.z + half.z <= openingLeft ||
                 !finish.TryGetComponent<MeshRenderer>(out var render))
                 continue;
@@ -100,7 +104,7 @@ internal sealed partial class LiftRoom
             var top = at.y + half.y;
             Section(left, Mathf.Min(right, openingLeft), bottom, top);
             Section(Mathf.Max(left, openingRight), right, bottom, top);
-            Section(Mathf.Max(left, openingLeft), Mathf.Min(right, openingRight), CartOpeningHeight, top);
+            Section(Mathf.Max(left, openingLeft), Mathf.Min(right, openingRight), height, top);
             finish.gameObject.SetActive(false);
 
             void Section(float from, float to, float low, float high)

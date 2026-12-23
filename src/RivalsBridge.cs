@@ -94,7 +94,7 @@ internal sealed class RivalsLiftNetwork : MonoBehaviour, IPunInstantiateMagicCal
     private const string SupportsRequiredDrawer = "moreExtractTypesRequiredDrawer";
     private const int Protocol = 10;
     private const int TramProtocol = 4;
-    private const int ManualProtocol = 5;
+    private const int ManualProtocol = 6;
     private static readonly AccessTools.FieldRef<PlayerAvatar, bool> Dead = AccessTools.FieldRefAccess<PlayerAvatar, bool>("deadSet");
     private static readonly AccessTools.FieldRef<PlayerAvatar, bool> Disabled = AccessTools.FieldRefAccess<PlayerAvatar, bool>("isDisabled");
     private static Room? advertisedRoom;
@@ -307,7 +307,9 @@ internal sealed class RivalsLiftNetwork : MonoBehaviour, IPunInstantiateMagicCal
                 stream.SendNext(controls.Lower);
                 stream.SendNext(controls.Upper);
                 stream.SendNext(controls.Tilt);
-                stream.SendNext(controls.CrankTravel);
+                stream.SendNext(controls.WeightMass);
+                if (lift.Kind == ExtractionKind.Balanced)
+                    stream.SendNext(controls.BalancedDollars);
             }
             if (lift.Kind == ExtractionKind.ConveyorChutes)
             {
@@ -337,7 +339,8 @@ internal sealed class RivalsLiftNetwork : MonoBehaviour, IPunInstantiateMagicCal
             if (HasVariantTuning(lift.Kind) || lift.UsesConfirmation)
                 lift.ApplyManualSnapshot(new ManualExtractSnapshot((bool)stream.ReceiveNext(), (int)stream.ReceiveNext(),
                     (float)stream.ReceiveNext(), (float)stream.ReceiveNext(), (float)stream.ReceiveNext(),
-                    (Quaternion)stream.ReceiveNext(), (float)stream.ReceiveNext()));
+                    (Quaternion)stream.ReceiveNext(), (float)stream.ReceiveNext(),
+                    lift.Kind == ExtractionKind.Balanced ? (int)stream.ReceiveNext() : 0));
             if (lift.Kind == ExtractionKind.ConveyorChutes)
                 lift.ApplyDrawerSnapshot(new DrawerExtractSnapshot((int)stream.ReceiveNext(), (int)stream.ReceiveNext(),
                     (int)stream.ReceiveNext(), (int)stream.ReceiveNext(), (int)stream.ReceiveNext(),
@@ -352,7 +355,7 @@ internal readonly record struct LiftSnapshot(float Height, float Hatch, int Stag
     bool ReturnedDeck = false);
 
 internal readonly record struct ManualExtractSnapshot(bool Ready, int Dollars, float Target, float Lower, float Upper, Quaternion Tilt,
-    float CrankTravel);
+    float WeightMass, int BalancedDollars);
 
 internal readonly record struct DrawerExtractSnapshot(int Seated, int Ready, int Completed, int ActiveSlot, int ActiveDrawer,
     int[] Recipes, string[] RecipeKeys, DrawerHandoff Handoff, int[] Flights, int[] Ledger);

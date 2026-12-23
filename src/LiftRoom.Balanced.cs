@@ -65,6 +65,9 @@ internal sealed partial class LiftRoom
         EndWall("Pit rear wall", -PitHalfWidth, PitHalfWidth, PitBack + liningThickness * 0.5f);
         // The passage wall already fills this corner. Butt the front wall against its side.
         EndWall("Pit front wall", openingRight + liningThickness, PitHalfWidth, pitFront - liningThickness * 0.5f);
+        // Join the wider ramp alcove to the narrower pit beneath the left walkway.
+        EndWall("Ramp alcove return", openingLeft - liningThickness, -PitHalfWidth - liningThickness,
+            pitFront + liningThickness * 0.5f);
         EndWall("Ramp alcove front", openingLeft, openingRight, openingNear - liningThickness * 0.5f);
         LiningWall("Ramp alcove side", new(openingLeft - liningThickness * 0.5f, (openingNear + pitFront) * 0.5f),
             new(liningThickness, passageLength));

@@ -29,7 +29,8 @@ internal sealed partial class LiftRoom : MonoBehaviour
     private BoxCollider deckCollider = null!;
     private Rigidbody? freightDeck;
     private TextMeshPro readout = null!;
-    private TextMeshPro? precisionRangeReadout;
+    private TextMeshPro? requirementReadout;
+    private int balancedReadoutLoad = -1;
     internal int BalancedReadoutGoal { get; private set; }
     internal float WeightReadoutMass { get; private set; }
     private Collider? controlButton;
@@ -250,6 +251,8 @@ internal sealed partial class LiftRoom : MonoBehaviour
         var weighted = kind == ExtractionKind.Weighted;
         var balanced = kind == ExtractionKind.Balanced;
         var precision = kind is ExtractionKind.ValuePrecision or ExtractionKind.WeightPrecision;
+        var twoRows = balanced || precision;
+        var rowWidth = balanced ? 1.29f : 1.50f;
         var tram = kind == ExtractionKind.Expiring;
         var chutes = kind == ExtractionKind.ConveyorChutes;
         var position = new Vector3(freightDeck ? LoadSize.x * 0.5f + 1.12f : Mathf.Min(3.35f, LoadSize.x * 0.5f + 0.55f), 2.05f,
@@ -266,7 +269,7 @@ internal sealed partial class LiftRoom : MonoBehaviour
         var housingWidth = balanced ? 1.55f : freightDeck ? 1.85f : chutes ? 2.9f : 3.3f;
         var housingHeight = kind switch
         {
-            ExtractionKind.Balanced => 0.54f,
+            ExtractionKind.Balanced => 0.92f,
             ExtractionKind.ConveyorChutes => 0.64f,
             ExtractionKind.Quantity => 0.90f,
             ExtractionKind.Weighted or ExtractionKind.Expiring => 1f,
@@ -313,29 +316,30 @@ internal sealed partial class LiftRoom : MonoBehaviour
                 Quaternion.Euler(0, 0, 45f);
         }
 
-        readout = Text(housing, "Live load", new(weighted ? 0.19f : 0f, precision ? -0.23f : 0f, -0.21f),
-            precision ? new Vector2(1.50f, 0.43f) :
+        readout = Text(housing, "Live load", new(weighted ? 0.19f : 0f, balanced ? -0.17f : precision ? -0.23f : 0f, -0.21f),
+            twoRows ? new Vector2(rowWidth, balanced ? 0.38f : 0.43f) :
             chutes ? new Vector2(2.62f, 0.53f) :
-                new Vector2(housingWidth - (weighted ? 0.49f : balanced ? 0.26f : 0.32f), housingHeight - (weighted ? 0.22f : 0.16f)),
+                new Vector2(housingWidth - (weighted ? 0.49f : 0.32f), housingHeight - (weighted ? 0.22f : 0.16f)),
             weighted ? 3.2f : 3.1f);
-        if (balanced || precision)
+        if (twoRows)
             readout.text = string.Empty;
         if (!weighted || freightDeck)
         {
             readout.enableAutoSizing = true;
-            readout.fontSizeMin = precision ? 0.85f : chutes ? 0.9f : 1.65f;
-            readout.fontSizeMax = precision ? 3.5f : chutes ? 2.75f : 3.1f;
+            readout.fontSizeMin = twoRows ? 0.85f : chutes ? 0.9f : 1.65f;
+            readout.fontSizeMax = twoRows ? 3.5f : chutes ? 2.75f : 3.1f;
             if (chutes)
                 readout.overflowMode = TextOverflowModes.Ellipsis;
         }
-        if (precision)
+        if (twoRows)
         {
-            precisionRangeReadout = Text(housing, "Required range", new(0f, 0.22f, -0.21f), new(1.50f, 0.39f), 2.7f);
-            precisionRangeReadout.enableAutoSizing = true;
-            precisionRangeReadout.fontSizeMin = 0.72f;
-            precisionRangeReadout.fontSizeMax = 2.7f;
-            precisionRangeReadout.overflowMode = TextOverflowModes.Truncate;
-            precisionRangeReadout.color = new Color(0.76f, 0.84f, 0.65f);
+            requirementReadout = Text(housing, "Requirement", new(0f, balanced ? 0.17f : 0.22f, -0.21f),
+                new(rowWidth, balanced ? 0.30f : 0.39f), 2.7f);
+            requirementReadout.enableAutoSizing = true;
+            requirementReadout.fontSizeMin = 0.72f;
+            requirementReadout.fontSizeMax = 2.7f;
+            requirementReadout.overflowMode = TextOverflowModes.Truncate;
+            requirementReadout.color = new Color(0.76f, 0.84f, 0.65f);
             readout.overflowMode = TextOverflowModes.Truncate;
         }
         readout.color = new Color(0.76f, 0.91f, 0.31f);
@@ -409,12 +413,14 @@ internal sealed partial class LiftRoom : MonoBehaviour
         readout.color = success ? new Color(0.48f, 0.98f, 0.35f) : new Color(0.76f, 0.91f, 0.31f);
     }
 
-    internal void DisplayBalancedGoal(int dollars)
+    internal void DisplayBalancedLoad(int goal, int dollars)
     {
-        if (BalancedReadoutGoal == dollars)
+        if (BalancedReadoutGoal == goal && balancedReadoutLoad == dollars)
             return;
-        BalancedReadoutGoal = dollars;
-        readout.text = dollars > 0 ? FormattableString.Invariant($"${dollars:N0}") : string.Empty;
+        BalancedReadoutGoal = goal;
+        balancedReadoutLoad = dollars;
+        DisplayNumericRows(goal > 0 ? FormattableString.Invariant($"${goal:N0}") : string.Empty,
+            FormattableString.Invariant($"${dollars:N0}"));
     }
 
     internal void DisplayWeightPrecision(ExtractionPlan plan, float mass)
@@ -426,12 +432,15 @@ internal sealed partial class LiftRoom : MonoBehaviour
 
     private void DisplayPrecisionRows(string lower, string upper, string reading, string unit = "")
     {
-        var range = lower == upper ? lower + unit : $"{lower}–{upper}{unit}";
-        var measured = reading + unit;
-        if (precisionRangeReadout!.text != range)
-            precisionRangeReadout.text = range;
-        if (readout.text != measured)
-            readout.text = measured;
+        DisplayNumericRows(lower == upper ? lower + unit : $"{lower}–{upper}{unit}", reading + unit);
+    }
+
+    private void DisplayNumericRows(string requirement, string load)
+    {
+        if (requirementReadout!.text != requirement)
+            requirementReadout.text = requirement;
+        if (readout.text != load)
+            readout.text = load;
     }
 
     private static string FormatPanelMass(float mass) => FormattableString.Invariant($"{(double)mass:0.##}");
@@ -632,6 +641,7 @@ internal sealed partial class LiftRoom : MonoBehaviour
         ReleaseQuantityTube();
         ReleaseBagGuide(carrierBag, carrierBagCollisions);
         ReleaseBagGuide(inspectionConveyorBag, inspectionBagCollisions);
+        inspectionCartReturn?.Restore();
         foreach (var delivery in cartReturns)
             delivery.Restore();
         foreach (var area in safeLoadAreas)

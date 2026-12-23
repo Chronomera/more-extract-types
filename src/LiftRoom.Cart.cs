@@ -76,7 +76,16 @@ internal sealed partial class LiftRoom
             return darkPassage!;
         var shader = Shader.Find("Unlit/Color");
         if (!shader)
-            return darkPassage = Material(Color.black);
+        {
+            var black = Material(Color.black);
+            foreach (var property in new[] { "_Glossiness", "_Smoothness", "_SpecularHighlights", "_GlossyReflections", "_EnvironmentReflections" })
+                if (black.HasProperty(property))
+                    black.SetFloat(property, 0f);
+            black.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
+            black.EnableKeyword("_GLOSSYREFLECTIONS_OFF");
+            black.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
+            return darkPassage = black;
+        }
         darkPassage = new Material(shader) { color = Color.black };
         materials.Add(darkPassage);
         return darkPassage;
@@ -86,11 +95,17 @@ internal sealed partial class LiftRoom
     {
         if (cartReturns.Any(entry => entry.Cart.Physical == physical) || (!ReturnsOnDeck && !cartBay))
             return;
+        if (CreateCartReturn(physical, contents, actor, cartReturns.Count * 2.31f) is { } delivery)
+            cartReturns.Add(delivery);
+    }
+
+    private CartReturn? CreateCartReturn(PhysGrabObject physical, IEnumerable<PhysGrabObject>? contents, int actor, float parkingOffset)
+    {
         var body = physical.rb;
         var shapes = physical.GetComponentsInChildren<Collider>()
             .Where(shape => shape.enabled && !shape.isTrigger && shape.attachedRigidbody == body).ToArray();
         if (shapes.Length == 0)
-            return;
+            return null;
         var foot = shapes.Min(shape => shape.bounds.min.y);
         var localGrab = PhysGrabber.instance;
         if (localGrab && localGrab.grabbed && localGrab.grabbedObjectTransform == physical.transform)
@@ -106,7 +121,6 @@ internal sealed partial class LiftRoom
         {
             var bay = cartBay!;
             // Additional carriages share the portal and park further along the approach.
-            var parkingOffset = cartReturns.Count * 2.31f;
             bayPosition = bay.position + bay.forward * parkingOffset + bay.up * (body.position.y - foot + 0.075f);
             bayRotation = bay.rotation * Quaternion.Euler(0f, 180f, 0f);
             var outside = transform.right * Mathf.Sign(bay.localPosition.x);
@@ -116,9 +130,9 @@ internal sealed partial class LiftRoom
             var recess = roomKind == ExtractionKind.Expiring ? TramCartRecessDepth : 0f;
             feed = Mathf.Clamp(cartBayWallDistance + recess - (rear + 0.15f) / Mathf.Abs(Vector3.Dot(bay.forward, transform.right)), 0f, cartBayFeed);
         }
-        cartReturns.Add(new CartReturn(new CartReturnBody(physical, body.position, body.rotation), members,
+        return new CartReturn(new CartReturnBody(physical, body.position, body.rotation), members,
             LoadFrame.InverseTransformPoint(body.position), Quaternion.Inverse(LoadFrame.rotation) * body.rotation,
-            bayPosition, bayRotation, feed, actor));
+            bayPosition, bayRotation, feed, actor);
     }
 
     internal void StartCartReturns()
@@ -146,12 +160,17 @@ internal sealed partial class LiftRoom
             }
             if (i > 0 && !cartReturns[i - 1].Delivered)
                 continue;
-            delivery.Elapsed += delta;
-            var bay = cartBay!;
-            var path = bay.InverseTransformPoint(delivery.BayPosition).z + delivery.Feed;
-            var remaining = Mathf.Max(0f, path - delivery.Elapsed * 2.75f);
-            delivery.Move(delivery.BayPosition - bay.forward * remaining, delivery.BayRotation, remaining == 0f);
+            AdvanceCartBay(delivery, delta);
         }
+    }
+
+    private void AdvanceCartBay(CartReturn delivery, float delta)
+    {
+        delivery.Elapsed += delta;
+        var bay = cartBay!;
+        var path = bay.InverseTransformPoint(delivery.BayPosition).z + delivery.Feed;
+        var remaining = Mathf.Max(0f, path - delivery.Elapsed * 2.75f);
+        delivery.Move(delivery.BayPosition - bay.forward * remaining, delivery.BayRotation, remaining == 0f);
     }
 
     private CartReturn? CartForBag(int actor) => roomKind is ExtractionKind.Gilded or ExtractionKind.ConveyorChutes ? null :

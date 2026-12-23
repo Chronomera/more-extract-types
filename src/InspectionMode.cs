@@ -68,8 +68,10 @@ internal static class InspectionMode
     internal static void Record(ExtractionKind kind, GameObject room, bool nativeDoorway)
     {
         Rooms.Add(kind, new InspectionRoom(room, nativeDoorway));
+        var lift = room.GetComponent<CargoLift>();
         if (Required)
-            room.GetComponent<CargoLift>().EnableRequiredInspection();
+            lift.EnableRequiredInspection();
+        room.GetComponent<LiftRoom>().BuildInspectionTests();
         var lamp = new GameObject("Doorway inspection light").AddComponent<Light>();
         lamp.transform.SetParent(room.transform, false);
         lamp.transform.localPosition = new Vector3(-0.7f, 2.7f, -6.8f);
@@ -175,6 +177,9 @@ internal static class InspectionMode
     {
         if (activeLevel != LevelGenerator.Instance && !ReferenceEquals(activeLevel, null))
             ClearMission();
+
+        if (Active && built)
+            ExtractionButton.ReadInspectionInteraction();
 
         var keyboard = Keyboard.current;
         if (keyboard == null)
@@ -332,7 +337,7 @@ internal static class InspectionMode
                 ? notice : $"{(armRequired ? "Required" : "Bonus")} inspection armed for the next solo mission");
     }
 
-    private static void ShowNotice(string message)
+    internal static void ShowNotice(string message)
     {
         notice = message;
         noticeUntil = Time.unscaledTime + 5f;

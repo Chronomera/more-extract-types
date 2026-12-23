@@ -9,10 +9,15 @@ internal sealed partial class LiftRoom
     private Transform? tramRoot;
     private Rigidbody? tramBody;
     private BaggagePassengerEjection? passengers;
+    private Transform? tramPassengerOutlet;
+    private BoxCollider? departureTunnelBacking;
     private bool tramPassengersCaptured;
     private const float TrackTravel = 15.8f;
     private const float TramDoorClosure = 0.70f;
     private const float TramExitPlane = 7.12f;
+    private const float RailOpeningHalfWidth = 1.92f;
+    private const float RailOpeningHeight = 3.18f;
+    private const float RailTunnelDepth = 1.08f;
     // Leave room for the ends of two neighboring sliding doors when both carriages are open.
     private const float CarSpacing = 4.24f;
     private const int CarCount = 3;
@@ -30,11 +35,9 @@ internal sealed partial class LiftRoom
 
     private void BuildTramSideWall(int side, Material wall)
     {
-        const float halfOpening = 1.92f;
-        const float clearance = 3.08f;
         var x = side * 7.35f;
-        var front = DeckZ - halfOpening;
-        var back = DeckZ + halfOpening;
+        var front = DeckZ - RailOpeningHalfWidth;
+        var back = DeckZ + RailOpeningHalfWidth;
         if (side > 0)
         {
             var left = TramCartPickup.z - CartOpeningHalfWidth;
@@ -49,7 +52,8 @@ internal sealed partial class LiftRoom
         else
             ShellBox("Side wall before tunnel", new(x, 2.5f, (front - 7.5f) * 0.5f), new(0.3f, 5f, front + 7.5f), wall);
         ShellBox("Side wall beyond tunnel", new(x, 2.5f, (back + 7.5f) * 0.5f), new(0.3f, 5f, 7.5f - back), wall);
-        ShellBox("Side wall above tunnel", new(x, (clearance + 5f) * 0.5f, DeckZ), new(0.3f, 5f - clearance, 2f * halfOpening), wall);
+        ShellBox("Side wall above tunnel", new(x, (RailOpeningHeight + 5f) * 0.5f, DeckZ),
+            new(0.3f, 5f - RailOpeningHeight, 2f * RailOpeningHalfWidth), wall);
     }
 
     private void BuildBaggageTram(bool shared, Material trim, Material dark, Material lens)
@@ -58,9 +62,12 @@ internal sealed partial class LiftRoom
         var brass = Material(new Color32(179, 138, 62, 255));
         var floor = Material(new Color32(64, 54, 46, 255));
         var red = Material(new Color32(172, 57, 42, 255), true);
-        // Keep the shared bag and passenger launch point even though the wall trim has been removed.
-        TramOutlet = Node(machinery, "Tram return outlet", new(6.55f, 1.22f, DeckZ - 2.26f));
-        TramOutlet.localRotation = Quaternion.LookRotation(new Vector3(-1f, 0f, -0.30f));
+        // Carriages travel towards local +X. Return the bag through that opening in the opposite direction.
+        TramSurplusSpawn = Node(machinery, "Tram departure tunnel bag feed",
+            new(BackWallFace + RailTunnelDepth + 0.70f, 1.34f, DeckZ - 1.02f));
+        TramSurplusSpawn.localRotation = Quaternion.LookRotation(Vector3.left);
+        tramPassengerOutlet = Node(machinery, "Passenger ejection origin", new(6.55f, 1.22f, DeckZ - 2.26f));
+        tramPassengerOutlet.localRotation = Quaternion.LookRotation(new Vector3(-1f, 0f, -0.30f));
         var opening = BigBagDiameter();
         tramRoot = Node(machinery, "Baggage tram", new(0, 0, DeckZ));
         tramBody = tramRoot.gameObject.AddComponent<Rigidbody>();
@@ -111,20 +118,40 @@ internal sealed partial class LiftRoom
             tramCars.Add(new TramCar(frame, doors, ownership, safety, width) { Active = active });
         }
 
-        // Rail corridors are shallow, capped alcoves. The room walls and returns keep them inaccessible.
         foreach (var side in new[] { -1, 1 })
-        {
-            var end = side * TramExitPlane;
-            Box(transform, "Rail tunnel darkness", new(end, 1.48f, DeckZ), new(0.09f, 3.08f, 3.72f), dark, false);
-            Box(transform, "Rail tunnel head beam", new(side * 6.78f, 3.23f, DeckZ), new(0.93f, 0.42f, 4.20f), trim);
-            foreach (var wall in new[] { -1, 1 })
-                Box(transform, "Rail tunnel return", new(side * 6.78f, 1.61f, DeckZ + wall * 1.97f), new(0.98f, 3.23f, 0.28f), trim);
-        }
+            BuildRailTunnel(side, trim);
         foreach (var side in new[] { -1, 1 })
             Box(transform, "Flush tram rail", new(0, 0.012f, DeckZ + side * 0.82f), new(14.28f, 0.024f, 0.082f), brass, false);
         Box(transform, "Stay behind line", new(0, 0.008f, DeckZ - 2.04f), new(12.95f, 0.016f, 0.10f), brass, false);
         passengers = gameObject.AddComponent<BaggagePassengerEjection>();
         MoveTram(0f);
+    }
+
+    private void BuildRailTunnel(int side, Material trim)
+    {
+        var mouth = Node(transform, side > 0 ? "Recessed departure tunnel" : "Recessed entry tunnel",
+            new(side * BackWallFace, 0f, DeckZ));
+        mouth.localRotation = Quaternion.LookRotation(side > 0 ? Vector3.right : Vector3.left);
+        var black = DarkPassageMaterial();
+        var width = 2f * RailOpeningHalfWidth;
+        var middle = RailTunnelDepth * 0.5f;
+        Box(mouth, "Black rail tunnel floor", new(0f, -0.032f, middle),
+            new(width, 0.08f, RailTunnelDepth), black);
+        Box(mouth, "Black rail tunnel ceiling", new(0f, RailOpeningHeight + 0.028f, middle),
+            new(width, 0.056f, RailTunnelDepth), black, false);
+        var backing = Box(mouth, "Black rail tunnel backing", new(0f, RailOpeningHeight * 0.5f, RailTunnelDepth),
+            new(width + 0.10f, RailOpeningHeight, 0.08f), black, collision: side < 0);
+        if (side > 0)
+            departureTunnelBacking = backing.GetComponent<BoxCollider>();
+        Box(mouth, "Rail tunnel head beam", new(0f, RailOpeningHeight + 0.21f, -0.42f),
+            new(width + 0.36f, 0.42f, 0.93f), trim);
+        foreach (var edge in new[] { -1, 1 })
+        {
+            Box(mouth, "Black rail tunnel lining", new(edge * (RailOpeningHalfWidth + 0.035f), RailOpeningHeight * 0.5f, middle),
+                new(0.07f, RailOpeningHeight, RailTunnelDepth), black, false);
+            Box(mouth, "Rail tunnel return", new(edge * (RailOpeningHalfWidth + 0.14f), RailOpeningHeight * 0.5f, -0.42f),
+                new(0.28f, RailOpeningHeight, 0.98f), trim);
+        }
     }
 
     internal void LabelTram(int[] actors)
@@ -172,7 +199,7 @@ internal sealed partial class LiftRoom
         }
         tramBody!.MovePosition(machinery.TransformPoint(new Vector3(move, 0, DeckZ)));
         if (passengers)
-            passengers!.Advance(move, TramExitPlane, TramOutlet);
+            passengers!.Advance(move, TramExitPlane, tramPassengerOutlet!);
         for (var i = 0; i < tramCars.Count; i++)
         {
             var car = tramCars[i];
@@ -187,6 +214,9 @@ internal sealed partial class LiftRoom
                     car.Frame.gameObject.SetActive(false);
             }
         }
+        if (move > 0f && departureTunnelBacking && !departureTunnelBacking!.enabled &&
+            tramCars.All(car => !car.Frame.gameObject.activeSelf))
+            departureTunnelBacking.enabled = true;
     }
 
     private void SetTramDoors(float closed)

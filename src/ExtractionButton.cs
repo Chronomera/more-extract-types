@@ -28,6 +28,17 @@ internal sealed class ExtractionButton : MonoBehaviour
         button.Press();
     }
 
+    internal static void ReadInspectionInteraction()
+    {
+        if (!SemiFunc.InputDown(InputKey.Interact))
+            return;
+        var camera = SemiFunc.MainCamera();
+        if (camera && Physics.Raycast(camera.transform.position, camera.transform.forward, out var hit, 3f,
+            Physics.AllLayers, QueryTriggerInteraction.Ignore) && hit.collider.TryGetComponent<ExtractionButton>(out var button) &&
+            button.slot is LiftRoom.InspectionTestBagButton or LiftRoom.InspectionTestCartButton)
+            button.Press();
+    }
+
     private void Press()
     {
         var lift = GetComponentInParent<CargoLift>();

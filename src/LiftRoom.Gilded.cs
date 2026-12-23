@@ -163,7 +163,7 @@ internal sealed partial class LiftRoom
             var body = shape ? shape.attachedRigidbody : null;
             if (!body || body.isKinematic || !gildedPulledBodies.Add(body) || body == playerBody ||
                 gildedPlayerBodies.Contains(body) || body.transform.IsChildOf(transform) ||
-                body.GetComponent<PhysGrabCart>() ||
+                body.GetComponent<PhysGrabCart>() || body.GetComponent<InspectionTestBag>() ||
                 body.GetComponentInParent<PlayerAvatar>() || body.GetComponentInParent<PlayerTumble>() ||
                 !TryGildedFlow(body.worldCenterOfMass, player: false, out var flow))
                 continue;

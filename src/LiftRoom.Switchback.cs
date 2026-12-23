@@ -357,7 +357,7 @@ internal sealed partial class LiftRoom
             var physical = drawerHits[i].GetComponentInParent<PhysGrabObject>();
             if (!physical || physical == drawer.Physical || drawerContents.Any(item => item.Physical == physical))
                 continue;
-            if (!ValuableData.TryRead(physical, out var valuable))
+            if (physical.GetComponent<InspectionTestBag>() || !ValuableData.TryRead(physical, out var valuable))
                 return "LOAD VALUABLES ONLY";
             if (valuable.Dollars == 0)
                 return "ITEM HAS NO VALUE";

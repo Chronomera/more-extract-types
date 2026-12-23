@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace MoreExtractTypes;
 
-[BepInPlugin(Id, "More Extract Types", "1.7.1")]
+[BepInPlugin(Id, "More Extract Types", "1.7.6")]
 [BepInDependency("repo.rivals", BepInDependency.DependencyFlags.SoftDependency)]
 [BepInDependency(ConfirmButtonId, BepInDependency.DependencyFlags.SoftDependency)]
 public sealed class Plugin : BaseUnityPlugin
