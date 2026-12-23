@@ -56,7 +56,7 @@ internal static class SoloExtractionTest
         ShowNotice($"{InspectionMode.Name(kind)} armed for the next solo mission.");
     }
 
-    internal static void Update()
+    internal static void Update(TestHotkeys hotkeys)
     {
         if (reportWhenGenerated && reportWhenGenerated!.Generated)
         {
@@ -67,7 +67,7 @@ internal static class SoloExtractionTest
         var keyboard = Keyboard.current;
         if (keyboard == null || !SemiFunc.NoTextInputsActive())
             return;
-        if (keyboard.f5Key.wasPressedThisFrame)
+        if (TestHotkeys.Pressed(keyboard, hotkeys.SoloTest))
         {
             if (keyboard.ctrlKey.isPressed)
             {
@@ -82,15 +82,15 @@ internal static class SoloExtractionTest
             return;
 
         var kinds = InspectionMode.Kinds;
-        if (keyboard.leftArrowKey.wasPressedThisFrame)
+        if (TestHotkeys.Pressed(keyboard, hotkeys.PickerPrevious))
             choice = (choice + kinds.Length - 1) % kinds.Length;
-        else if (keyboard.rightArrowKey.wasPressedThisFrame)
+        else if (TestHotkeys.Pressed(keyboard, hotkeys.PickerNext))
             choice = (choice + 1) % kinds.Length;
-        else if (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame)
+        else if (TestHotkeys.Pressed(keyboard, hotkeys.PickerConfirm) || TestHotkeys.Pressed(keyboard, hotkeys.PickerAlternateConfirm))
             Arm(kinds[choice]);
     }
 
-    internal static void Draw()
+    internal static void Draw(TestHotkeys hotkeys)
     {
         var width = Mathf.Min(510f, Screen.width - 24f);
         if (pickerOpen)
@@ -98,12 +98,34 @@ internal static class SoloExtractionTest
             GUI.Box(new Rect(12f, 78f, width, 75f), "");
             GUI.Label(new Rect(22f, 83f, width - 20f, 22f), "Next solo mission · bonus extraction");
             GUI.Label(new Rect(22f, 105f, width - 20f, 22f), $"‹  {InspectionMode.Name(InspectionMode.Kinds[choice])}  ›");
-            GUI.Label(new Rect(22f, 127f, width - 20f, 20f), "← → Choose   Enter Arm   F5 Close   Ctrl+F5 Cancel");
+            var controls = new List<string>(4);
+            var navigation = KeyLabels(hotkeys.PickerPrevious, hotkeys.PickerNext);
+            var confirm = KeyLabels(hotkeys.PickerConfirm, hotkeys.PickerAlternateConfirm);
+            if (navigation.Length != 0)
+                controls.Add($"{navigation} Choose");
+            if (confirm.Length != 0)
+                controls.Add($"{confirm} Arm");
+            if (hotkeys.SoloTest != Key.None)
+            {
+                controls.Add($"{hotkeys.SoloTest} Close");
+                controls.Add($"Ctrl+{hotkeys.SoloTest} Cancel");
+            }
+            GUI.Label(new Rect(22f, 127f, width - 20f, 20f), string.Join("   ", controls));
         }
         else if (queued is { } kind)
-            GUI.Box(new Rect(12f, 78f, width, 28f), $"Next solo mission: {InspectionMode.Name(kind)} · Ctrl+F5 to cancel");
+            GUI.Box(new Rect(12f, 78f, width, 28f), $"Next solo mission: {InspectionMode.Name(kind)}" +
+                (hotkeys.SoloTest == Key.None ? "" : $" · Ctrl+{hotkeys.SoloTest} to cancel"));
         else if (Time.unscaledTime < noticeUntil)
             GUI.Box(new Rect(12f, 78f, width, 28f), notice);
+    }
+
+    private static string KeyLabels(Key first, Key second)
+    {
+        if (first == Key.None)
+            return second == Key.None ? "" : second.ToString();
+        if (second == Key.None || first == second)
+            return first.ToString();
+        return $"{first}/{second}";
     }
 
     private static void ShowNotice(string message)

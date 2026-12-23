@@ -173,7 +173,7 @@ internal static class InspectionMode
         box.GetComponent<Renderer>().sharedMaterial = material;
     }
 
-    internal static void Update()
+    internal static void Update(TestHotkeys hotkeys)
     {
         if (activeLevel != LevelGenerator.Instance && !ReferenceEquals(activeLevel, null))
             ClearMission();
@@ -182,18 +182,18 @@ internal static class InspectionMode
             ExtractionButton.ReadInspectionInteraction();
 
         var keyboard = Keyboard.current;
-        if (keyboard == null)
+        if (keyboard == null || !SemiFunc.NoTextInputsActive())
             return;
-        if (keyboard.f6Key.wasPressedThisFrame)
+        if (TestHotkeys.Pressed(keyboard, hotkeys.Inspection))
         {
             if (keyboard.shiftKey.isPressed)
                 ToggleRequired();
             else
                 Toggle();
         }
-        if (keyboard.f4Key.wasPressedThisFrame && !keyboard.altKey.isPressed && Active && Required && built)
+        if (TestHotkeys.Pressed(keyboard, hotkeys.RequiredTestCase) && !keyboard.altKey.isPressed && Active && Required && built)
             PrepareRequiredCase(keyboard.shiftKey.isPressed);
-        if (!keyboard.f10Key.wasPressedThisFrame || !Active || !built)
+        if (!TestHotkeys.Pressed(keyboard, hotkeys.RoomVisit) || !Active || !built)
             return;
         if (keyboard.shiftKey.isPressed)
             Return();
@@ -222,7 +222,7 @@ internal static class InspectionMode
     {
         var room = CurrentRoom();
         ShowNotice(room is { } current ? current.Room.Root.GetComponent<CargoLift>().PrepareRequiredInspection(overQuota) :
-            "Enter a required inspection room or visit one with F10.");
+            "Enter a required inspection room to prepare a test case.");
         Plugin.Log.LogInfo(notice);
     }
 
@@ -307,7 +307,7 @@ internal static class InspectionMode
             ShowNotice($"Tram leaves in {TramCountdownSeconds} seconds.");
     }
 
-    internal static void Draw()
+    internal static void Draw(TestHotkeys hotkeys)
     {
         var y = Screen.height - 134f;
         var width = Mathf.Min(725f, Screen.width - 24f);
@@ -320,16 +320,19 @@ internal static class InspectionMode
                 (armed ? "   |   Next map armed" : ""));
             var roomLabel = current is { } found
                 ? $"{Name(found.Kind)} ({found.Room.Route})   |   {found.Room.Doorway.Short}"
-                : "Walk into an inspection room or visit with F10";
+                : hotkeys.RoomVisit == Key.None ? "Walk into an inspection room" :
+                    $"Walk into an inspection room or visit with {hotkeys.RoomVisit}";
             GUI.Label(new Rect(22f, y + 26f, width - 20f, 24f), roomLabel);
-            var controls = "F10 next · Shift+F10 return";
-            if (Required)
-                controls += current?.Kind == ExtractionKind.ConveyorChutes
-                    ? " · F4 direct payout / Shift+F4 test bag, then Send"
-                    : " · Load first, then F4 exact / Shift+F4 surplus";
-            if (current?.Kind == ExtractionKind.Expiring)
-                controls += " · Ctrl+F10 tram timer";
-            GUI.Label(new Rect(22f, y + 48f, width - 20f, 24f), controls);
+            var controls = new List<string>(3);
+            if (hotkeys.RoomVisit != Key.None)
+                controls.Add($"{hotkeys.RoomVisit} next · Shift+{hotkeys.RoomVisit} return");
+            if (Required && hotkeys.RequiredTestCase != Key.None)
+                controls.Add(current?.Kind == ExtractionKind.ConveyorChutes
+                    ? $"{hotkeys.RequiredTestCase} direct payout / Shift+{hotkeys.RequiredTestCase} test bag, then Send"
+                    : $"Load first, then {hotkeys.RequiredTestCase} exact / Shift+{hotkeys.RequiredTestCase} surplus");
+            if (current?.Kind == ExtractionKind.Expiring && hotkeys.RoomVisit != Key.None)
+                controls.Add($"Ctrl+{hotkeys.RoomVisit} tram timer");
+            GUI.Label(new Rect(22f, y + 48f, width - 20f, 24f), string.Join(" · ", controls));
         }
 
         if (Time.unscaledTime < noticeUntil || (armed && !Active))

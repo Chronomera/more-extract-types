@@ -98,6 +98,17 @@ For bonus-only variety, use `BonusOnly` and leave the individual types enabled. 
 
 ## Room inspection mode
 
+To rebind the shortcuts below, edit `[Hotkeys]` in `BepInEx/config/com.manaengine.weightedextract.cfg` with the game closed. Use `None` to disable a key. Shift and Ctrl combinations follow the configured key.
+
+| Setting | Default | Action |
+| --- | --- | --- |
+| `RequiredTestCase` | `F4` | Prepare a case in required inspection |
+| `SoloTest` | `F5` | Open or close the single-extract picker |
+| `Inspection` | `F6` | Arm or cancel an inspection tour |
+| `RoomVisit` | `F10` | Visit the next inspection room |
+| `PickerPrevious` / `PickerNext` | `LeftArrow` / `RightArrow` | Choose an extraction |
+| `PickerConfirm` / `PickerAlternateConfirm` | `Enter` / `NumpadEnter` | Arm the selected extraction |
+
 Press **F5** at the menu or during a mission to open the single-extract picker. Use **Left/Right** to choose a custom extraction and **Enter** to arm it for the next normal solo mission. Press **F5** to close the picker or **Ctrl+F5** to cancel the armed request. The mission keeps its usual enemies, loot and mandatory extractors. The selected bonus room needs a compatible native slot. Conveyor drawers scatter around the map in this mode.
 
 Press **F6** to arm bonus inspection or **Shift+F6** to arm required inspection for the next solo mission. Repeat the same shortcut before the mission loads to cancel. Each tour disables enemy spawning, builds all eight room types, and keeps the Conveyor drawers by the cabinet.

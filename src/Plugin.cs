@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace MoreExtractTypes;
 
-[BepInPlugin(Id, "More Extract Types", "1.7.6")]
+[BepInPlugin(Id, "More Extract Types", "1.7.7")]
 [BepInDependency("repo.rivals", BepInDependency.DependencyFlags.SoftDependency)]
 [BepInDependency(ConfirmButtonId, BepInDependency.DependencyFlags.SoftDependency)]
 public sealed class Plugin : BaseUnityPlugin
@@ -17,6 +17,7 @@ public sealed class Plugin : BaseUnityPlugin
     internal static bool ConfirmButtonLoaded => Chainloader.PluginInfos.TryGetValue(ConfirmButtonId, out var plugin) && plugin.Instance;
     private static readonly Guid GameBuild = new("96f57d40-dcbf-47f6-9f2d-c2b21df972b3");
     private Harmony? patches;
+    private TestHotkeys testHotkeys = null!;
     internal static ManualLogSource Log { get; private set; } = null!;
     internal static ConfigEntry<float> Threshold { get; private set; } = null!;
     internal static ConfigEntry<int> Appearance { get; private set; } = null!;
@@ -53,6 +54,7 @@ public sealed class Plugin : BaseUnityPlugin
         GlobalDefault = Config.Bind("Placement", "GlobalDefault", Region.None,
             "Room theme for maps without a native assignment. Choose None, Station, Museum, Academy, or Manor.");
         Settings = new ExtractionSettings(Config);
+        testHotkeys = new TestHotkeys(Config);
         patches = new Harmony(Id);
         try
         {
@@ -90,8 +92,8 @@ public sealed class Plugin : BaseUnityPlugin
     {
         if (patches is not null)
         {
-            InspectionMode.Update();
-            SoloExtractionTest.Update();
+            InspectionMode.Update(testHotkeys);
+            SoloExtractionTest.Update(testHotkeys);
             RivalsLiftNetwork.Advertise();
         }
     }
@@ -100,8 +102,8 @@ public sealed class Plugin : BaseUnityPlugin
     {
         if (patches is not null)
         {
-            InspectionMode.Draw();
-            SoloExtractionTest.Draw();
+            InspectionMode.Draw(testHotkeys);
+            SoloExtractionTest.Draw(testHotkeys);
         }
     }
 

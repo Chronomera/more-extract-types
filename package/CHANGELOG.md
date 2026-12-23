@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.7
+
+- Added configurable `[Hotkeys]` for solo tests, inspection tours, test cases, travel, and the single-extract picker. The overlays show the selected keys, and the default Shift and Ctrl combinations carry over to the new bindings.
+
 ## 1.7.6
 
 - Closed a gap beneath Balanced's recovery walkway that allowed players to fall outside the map.
